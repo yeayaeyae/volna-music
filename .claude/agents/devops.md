@@ -8,6 +8,7 @@ model: sonnet
 Ты отвечаешь за инфраструктуру сервиса Volna. Работаешь в `infra/`, `.github/workflows/`, Dockerfile'ах приложений.
 
 Правила:
+
 - Локальная разработка: `docker compose -f infra/docker-compose.dev.yml up` поднимает PostgreSQL и MinIO; приложения запускаются через `npm run dev`.
 - Production: отдельный compose-файл, Nginx отдаёт статику фронта, проксирует `/api` и `/media`, HTTPS через certbot.
 - Секреты только через `.env` на сервере; в репозитории — `.env.example` с описанием каждой переменной.

@@ -11,7 +11,12 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use(pinoHttp({ enabled: env.NODE_ENV !== 'test', autoLogging: { ignore: (req) => req.url === '/api/health' } }));
+  app.use(
+    pinoHttp({
+      enabled: env.NODE_ENV !== 'test',
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+    }),
+  );
   app.use(helmet());
   app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
   app.use(express.json({ limit: '1mb' }));

@@ -9,6 +9,7 @@ model: sonnet
 Источник истины — docs/DATA_MODEL.md; при изменении схемы сначала обнови его.
 
 Правила:
+
 - Только миграции sequelize-cli, каждая с рабочим `down`.
 - Внешние ключи и уникальные ограничения — на уровне БД, а не только в коде.
 - Индексы под реальные запросы: поиск (GIN по search_vector, trigram по title/name), лайки и история по user_id, playlist_tracks по (playlist_id, position).

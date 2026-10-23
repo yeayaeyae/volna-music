@@ -16,6 +16,7 @@
 ```
 
 ## Компоненты
+
 - **apps/web** — SPA на React + Vite + TypeScript. Роутинг: react-router. Состояние плеера: zustand.
   Запросы: TanStack Query. Плеер на `HTMLAudioElement`, Media Session API. PWA: vite-plugin-pwa.
 - **apps/api** — Express + TypeScript, Sequelize, zod-валидация, JWT (access 15 мин, refresh 30 дней в httpOnly cookie).
@@ -24,6 +25,7 @@
 - **PostgreSQL** — единая БД, полнотекстовый поиск через `tsvector` + `pg_trgm`.
 
 ## Потоки
+
 1. **Прослушивание:** клиент → `GET /api/tracks/:id/stream` → API проверяет доступ, пишет событие в `listens`, возвращает presigned URL → браузер стримит из MinIO с Range.
 2. **Загрузка трека:** артист → `POST /api/uploads` (multipart) → файл в `audio-original` → задача worker → ffmpeg → `audio` → статус `pending_moderation` → модератор одобряет → `published`.
 3. **Моя волна:** API подбирает треки по жанрам из лайков и истории, исключая недавно прослушанные и дизлайки; ответ — очередь из N треков, догружается по мере прослушивания.

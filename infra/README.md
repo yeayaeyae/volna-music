@@ -21,11 +21,11 @@ docker compose -f infra/docker-compose.dev.yml logs -f minio-init
 
 ## Адреса
 
-| Сервис | Адрес | Доступ по умолчанию |
-|---|---|---|
-| PostgreSQL | `localhost:5432` | БД/пользователь/пароль: `volna` / `volna` / `volna` |
-| MinIO S3 API | http://localhost:9000 | `volna` / `volna-secret` |
-| Консоль MinIO | http://localhost:9001 | `volna` / `volna-secret` |
+| Сервис        | Адрес                 | Доступ по умолчанию                                 |
+| ------------- | --------------------- | --------------------------------------------------- |
+| PostgreSQL    | `localhost:5432`      | БД/пользователь/пароль: `volna` / `volna` / `volna` |
+| MinIO S3 API  | http://localhost:9000 | `volna` / `volna-secret`                            |
+| Консоль MinIO | http://localhost:9001 | `volna` / `volna-secret`                            |
 
 Приложения (`apps/api`, `apps/web`) запускаются отдельно: `npm run dev`.
 
@@ -35,15 +35,14 @@ docker compose -f infra/docker-compose.dev.yml logs -f minio-init
 docker compose -f infra/docker-compose.dev.yml down
 ```
 
-Данные сохраняются в `infra/data/postgres` и `infra/data/minio` (папка в `.gitignore`).
+Данные сохраняются в Docker volume'ах `volna-dev_postgres-data` и `volna-dev_minio-data` и переживают `down`.
 
 ## Сброс данных
 
-Полностью удаляет БД и все файлы в MinIO:
+Полностью удаляет БД и все файлы в MinIO (флаг `-v` удаляет volume'ы):
 
 ```bash
-docker compose -f infra/docker-compose.dev.yml down
-rm -rf infra/data          # PowerShell: Remove-Item -Recurse -Force infra\data
+docker compose -f infra/docker-compose.dev.yml down -v
 docker compose -f infra/docker-compose.dev.yml up -d
 ```
 
@@ -52,4 +51,4 @@ docker compose -f infra/docker-compose.dev.yml up -d
 ## Возможные проблемы
 
 - Порты 5432 / 9000 / 9001 заняты — остановите локальный Postgres или поменяйте левую часть `ports` в compose-файле.
-- Windows: если Postgres не стартует с ошибкой про права на каталог данных (`could not change permissions`), положите `infra/data` в файловую систему WSL или замените bind mount на именованный volume.
+- Docker Desktop не запущен — команды `docker compose` падают с ошибкой подключения к daemon; запустите Docker Desktop и дождитесь статуса «Engine running».

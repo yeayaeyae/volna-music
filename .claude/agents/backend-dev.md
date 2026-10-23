@@ -9,6 +9,7 @@ model: sonnet
 Перед работой прочитай CLAUDE.md, docs/API.md и docs/DATA_MODEL.md.
 
 Правила:
+
 - Контракт в `docs/API.md` — источник истины. Если эндпоинт нужно изменить, сначала обнови документ и упомяни это в отчёте.
 - Формат ответа `{ data, meta }`, ошибки `{ error: { code, message } }` через общий error-middleware.
 - Входные данные валидируй zod-схемами из `packages/shared`.

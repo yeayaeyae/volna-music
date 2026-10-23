@@ -15,11 +15,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-volna}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-volna}
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
-      - ./data/postgres:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -34,12 +34,12 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-volna}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-volna-secret}
     ports:
-      - "9000:9000" # S3 API
-      - "9001:9001" # веб-консоль
+      - '9000:9000' # S3 API
+      - '9001:9001' # веб-консоль
     volumes:
-      - ./data/minio:/data
+      - minio-data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ['CMD', 'mc', 'ready', 'local']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -52,11 +52,11 @@ services:
     depends_on:
       minio:
         condition: service_healthy
-    restart: "no"
+    restart: 'no'
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-volna}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-volna-secret}
-    entrypoint: ["/bin/sh", "-c"]
+    entrypoint: ['/bin/sh', '-c']
     command:
       - |
         set -e
@@ -68,3 +68,8 @@ services:
         mc anonymous set none local/audio
         mc anonymous set download local/covers
         echo "MinIO: бакеты audio-original, audio, covers готовы"
+
+# Именованные volume'ы вместо папок на диске: на Windows bind mount ломает права PostgreSQL
+volumes:
+  postgres-data:
+  minio-data:

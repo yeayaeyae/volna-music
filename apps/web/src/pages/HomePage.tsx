@@ -23,7 +23,8 @@ export function HomePage() {
         {health.isPending && <p className="muted">Проверяем…</p>}
         {health.isError && (
           <p>
-            <StatusDot up={false} /> API недоступен — запустите backend (<code>npm run dev:api</code>)
+            <StatusDot up={false} /> API недоступен — запустите backend (
+            <code>npm run dev:api</code>)
           </p>
         )}
         {data && (

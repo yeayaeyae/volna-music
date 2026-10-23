@@ -11,6 +11,7 @@ model: sonnet
 Стек: React 19, Vite, TypeScript, react-router, TanStack Query (запросы), zustand (состояние плеера), vite-plugin-pwa.
 
 Правила:
+
 - Плеер — один глобальный `HTMLAudioElement` в сторе плеера; он не пересоздаётся при переходах между страницами.
 - Звук запускается только по жесту пользователя; на мобильных подключай Media Session API (обложка, next/prev, seek).
 - Типы ответов API бери из `packages/shared`, не дублируй их.

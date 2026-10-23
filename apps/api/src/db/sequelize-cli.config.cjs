@@ -2,7 +2,11 @@
 const path = require('node:path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../../.env') });
 
-const common = { url: process.env.DATABASE_URL, dialect: 'postgres', migrationStorageTableName: 'sequelize_meta' };
+const common = {
+  url: process.env.DATABASE_URL,
+  dialect: 'postgres',
+  migrationStorageTableName: 'sequelize_meta',
+};
 
 module.exports = {
   development: common,
