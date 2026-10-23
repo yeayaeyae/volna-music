@@ -21,15 +21,13 @@ describe('App', () => {
   it('показывает статус сервиса из /api/health', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(
-            JSON.stringify({
-              data: { status: 'degraded', db: 'up', storage: 'down', uptimeSec: 1 },
-            }),
-          ),
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            data: { status: 'degraded', db: 'up', storage: 'down', uptimeSec: 1 },
+          }),
         ),
+      ),
     );
     renderAt('/');
     expect(await screen.findByText('База данных')).toBeInTheDocument();

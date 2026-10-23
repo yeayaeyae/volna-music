@@ -1,11 +1,34 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0f0f14" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <title>Volna</title>
+    <script>
+      // Применяем сохранённое оформление до отрисовки, чтобы не мигала тема по умолчанию.
+      // Кэш CSS-переменных пишет apps/web/src/settings/apply.ts (ключ volna:ui-css).
+      (function () {
+        try {
+          var c = JSON.parse(localStorage.getItem('volna:ui-css') || 'null');
+          if (!c || typeof c !== 'object') return;
+          var d = document.documentElement;
+          var t = c.theme;
+          if (t === 'system') {
+            t =
+              window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches
+                ? 'light'
+                : 'dark';
+          }
+          if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+          var v = c.vars || {};
+          for (var k in v) {
+            if (typeof v[k] === 'string') d.style.setProperty(k, v[k]);
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

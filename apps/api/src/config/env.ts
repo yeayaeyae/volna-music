@@ -24,6 +24,14 @@ const envSchema = z.object({
   YANDEX_CLIENT_SECRET: z.string().default(''),
   YANDEX_REDIRECT_URI: z.string().default('http://localhost:5173/auth/yandex/callback'),
   JAMENDO_CLIENT_ID: z.string().default(''),
+  // стоимость bcrypt (в тестах понижается через BCRYPT_COST=4)
+  BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
+  // лимиты частоты запросов (docs/API.md, «Лимиты частоты»)
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1).default(60_000),
+  RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(10),
+  RATE_LIMIT_REFRESH_MAX: z.coerce.number().int().min(1).default(30),
+  // число доверенных прокси перед API (1 - за Nginx); 0 - X-Forwarded-For игнорируется
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 });
 
 const parsed = envSchema.safeParse(process.env);

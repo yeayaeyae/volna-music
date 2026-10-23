@@ -1,15 +1,66 @@
-// Заглушка мини-плеера: настоящий плеер с очередью появится на неделе 4
+import { useCallback, useState } from 'react';
+import { selectCurrentTrack, usePlayerStore } from '../player/playerStore';
+import { FullPlayer } from './player/FullPlayer';
+import {
+  Cover,
+  RepeatButton,
+  SeekBar,
+  ShuffleButton,
+  TransportButtons,
+  VolumeControl,
+} from './player/parts';
+
+/** Мини-плеер: всегда виден; по нажатию на трек открывает полноэкранный плеер. */
 export function MiniPlayer() {
+  const track = usePlayerStore(selectCurrentTrack);
+  const progress = usePlayerStore((s) => (s.duration > 0 ? (s.currentTime / s.duration) * 100 : 0));
+  const [expanded, setExpanded] = useState(false);
+  const close = useCallback(() => setExpanded(false), []);
+
   return (
     <footer className="mini-player" aria-label="Плеер">
-      <div className="mini-player__cover" />
-      <div className="mini-player__info">
-        <div className="mini-player__title">Ничего не играет</div>
-        <div className="mini-player__artist">Выберите трек</div>
+      <div className="mini-player__bar" aria-hidden="true">
+        <div className="mini-player__bar-fill" style={{ width: `${progress}%` }} />
       </div>
-      <button className="mini-player__play" type="button" aria-label="Воспроизвести" disabled>
-        ▶
+
+      <button
+        type="button"
+        className="mini-player__track"
+        aria-label={
+          track
+            ? `Открыть плеер: ${track.title} — ${track.artist}`
+            : 'Открыть плеер: ничего не играет'
+        }
+        aria-haspopup="dialog"
+        onClick={() => setExpanded(true)}
+      >
+        <Cover url={track?.coverUrl} className="cover--sm" />
+        <span className="mini-player__info">
+          <span className="mini-player__title">{track?.title ?? 'Ничего не играет'}</span>
+          <span className="mini-player__artist">{track ? track.artist : 'Выберите трек'}</span>
+        </span>
       </button>
+
+      <div className="mini-player__center">
+        <div className="mini-player__buttons">
+          <span className="only-desktop">
+            <ShuffleButton />
+          </span>
+          <TransportButtons />
+          <span className="only-desktop">
+            <RepeatButton />
+          </span>
+        </div>
+        <div className="mini-player__seek only-desktop">
+          <SeekBar />
+        </div>
+      </div>
+
+      <div className="mini-player__side only-desktop">
+        <VolumeControl />
+      </div>
+
+      {expanded && <FullPlayer onClose={close} />}
     </footer>
   );
 }

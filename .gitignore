@@ -16,3 +16,6 @@ infra/data/
 
 # материалы прошлых курсовых, не часть кода
 *.pptx
+
+# локальные данные embedded PostgreSQL (npm run db:local)
+apps/api/.pgdata/

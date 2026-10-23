@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 
 const checks = vi.hoisted(() => ({ db: vi.fn(), storage: vi.fn() }));
-vi.mock('../src/db/sequelize.js', () => ({ checkDb: checks.db }));
+vi.mock('../src/db/sequelize.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/db/sequelize.js')>()),
+  checkDb: checks.db,
+}));
 vi.mock('../src/storage/s3.js', () => ({ checkStorage: checks.storage }));
 
 const { createApp } = await import('../src/app.js');
