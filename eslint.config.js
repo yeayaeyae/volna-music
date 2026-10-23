@@ -5,7 +5,18 @@ import globals from 'globals';
 import prettier from 'eslint-config-prettier';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/coverage/**', '**/dev-dist/**', 'infra/data/**'] },
+  {
+    ignores: [
+      '**/dist/**',
+      '**/coverage/**',
+      '**/dev-dist/**',
+      'infra/data/**',
+      // артефакты Playwright (HTML-отчёт, трассировки, логи серверов e2e)
+      'e2e/playwright-report/**',
+      'e2e/test-results/**',
+      'e2e/.run/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

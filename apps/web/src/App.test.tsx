@@ -34,6 +34,25 @@ describe('App', () => {
     expect(screen.getByRole('navigation', { name: 'Основная навигация' })).toBeInTheDocument();
   });
 
+  it('503 с телом (нет хранилища): показывает статусы из тела, а не «API недоступен»', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            data: { status: 'degraded', db: 'up', storage: 'down', uptimeSec: 1 },
+          }),
+          { status: 503 },
+        ),
+      ),
+    );
+    renderAt('/');
+    expect(await screen.findByText('Хранилище аудио')).toBeInTheDocument();
+    expect(screen.getByText(': недоступно')).toBeInTheDocument();
+    expect(screen.getAllByText(': работает')).toHaveLength(2); // API и база данных
+    expect(screen.queryByText(/API недоступен/)).not.toBeInTheDocument();
+  });
+
   it('сообщает, когда API недоступен', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     renderAt('/');

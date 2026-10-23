@@ -9,14 +9,14 @@ import {
   saveBackgroundImage,
   validateBackgroundFile,
 } from './backgroundImage';
+import type { UiSettings } from '@volna/shared';
 import {
   DEFAULT_IMAGE_PARAMS,
-  DEFAULT_UI_SETTINGS,
+  cloneDefaultSettings,
   isValidHexColor,
   parseStoredSettings,
-  type Background,
-  type UiSettings,
-} from './schema';
+} from './sanitize';
+import type { Background } from './types';
 
 export const SETTINGS_STORAGE_KEY = 'volna:ui-settings';
 
@@ -40,6 +40,17 @@ export interface SettingsState {
   /** Принимает картинку, сжимает и сохраняет в IndexedDB. Возвращает текст ошибки или null. */
   setBackgroundImage: (file: File) => Promise<string | null>;
   reset: () => Promise<void>;
+  /** Заменяет настройки целиком (например, пришедшие с сервера после входа). */
+  replaceSettings: (settings: UiSettings) => void;
+}
+
+/** Есть ли в этом браузере сохранённые настройки оформления (гость что-то менял). */
+export function hasStoredSettings(): boolean {
+  try {
+    return localStorage.getItem(SETTINGS_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
 }
 
 function readStored(): UiSettings {
@@ -128,12 +139,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const previous = get().imageUrl;
     await deleteBackgroundImage();
     set({
-      settings: { ...DEFAULT_UI_SETTINGS, background: { type: 'solid' } },
+      settings: cloneDefaultSettings(),
       imageUrl: null,
       imageParams: { ...DEFAULT_IMAGE_PARAMS },
     });
     if (previous) URL.revokeObjectURL(previous);
   },
+
+  replaceSettings: (settings) => set({ settings, imageParams: initialImageParams(settings) }),
 }));
 
 let initialized = false;

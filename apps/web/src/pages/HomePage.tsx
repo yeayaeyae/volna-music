@@ -1,17 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
-import type { HealthStatus } from '@volna/shared';
-import { apiGet } from '../api/client';
+import { fetchHealth } from '../api/health';
 
 function StatusDot({ up }: { up: boolean }) {
   return <span className={up ? 'dot dot--up' : 'dot dot--down'} aria-hidden="true" />;
 }
 
+/** Цвет точки дублируется текстом для скринридеров и тех, кто не различает цвета. */
+function StatusItem({ up, label }: { up: boolean; label: string }) {
+  return (
+    <li>
+      <StatusDot up={up} /> {label}
+      <span className="visually-hidden">{up ? ': работает' : ': недоступно'}</span>
+    </li>
+  );
+}
+
 export function HomePage() {
   const health = useQuery({
     queryKey: ['health'],
-    queryFn: () => apiGet<HealthStatus>('/health'),
+    queryFn: fetchHealth,
   });
-  const data = health.data?.data;
+  const data = health.data;
 
   return (
     <section>
@@ -29,15 +38,10 @@ export function HomePage() {
         )}
         {data && (
           <ul className="status-list">
-            <li>
-              <StatusDot up /> API
-            </li>
-            <li>
-              <StatusDot up={data.db === 'up'} /> База данных
-            </li>
-            <li>
-              <StatusDot up={data.storage === 'up'} /> Хранилище аудио
-            </li>
+            {/* ответ получен — значит, сам API работает, даже если БД или хранилище недоступны (503) */}
+            <StatusItem up label="API" />
+            <StatusItem up={data.db === 'up'} label="База данных" />
+            <StatusItem up={data.storage === 'up'} label="Хранилище аудио" />
           </ul>
         )}
       </div>

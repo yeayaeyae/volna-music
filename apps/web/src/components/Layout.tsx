@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router';
 import { useMediaSession } from '../player/useMediaSession';
 import { usePlayerHotkeys } from '../player/usePlayerHotkeys';
 import { ToastHost } from '../toast/ToastHost';
+import { AccountMenu } from './AccountMenu';
 import { MiniPlayer } from './MiniPlayer';
 
 const navItems = [
@@ -35,9 +36,17 @@ export function Layout() {
           ))}
         </nav>
       </aside>
-      <main className="content">
-        <Outlet />
-      </main>
+      <div className="main-col">
+        <header className="topbar">
+          <span className="topbar__brand" aria-hidden="true">
+            Volna
+          </span>
+          <AccountMenu />
+        </header>
+        <main className="content">
+          <Outlet />
+        </main>
+      </div>
       <ToastHost />
       <MiniPlayer />
     </div>

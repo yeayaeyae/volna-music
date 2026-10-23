@@ -22,13 +22,19 @@ export async function register(input: RegisterInput, meta: ClientMeta): Promise<
   return issueSession(user, meta);
 }
 
+const MAX_PASSWORD_BYTES = 72;
+
 const invalidCredentials = () =>
   new HttpError(401, 'INVALID_CREDENTIALS', 'Неверный email или пароль');
 
 export async function login(input: LoginInput, meta: ClientMeta): Promise<SessionResult> {
   const user = await findUserByEmail(input.email);
 
-  if (!user?.passwordHash) {
+  // bcrypt молча отбрасывает байты после 72-го: такой пароль не мог быть задан при регистрации,
+  // а принять его значило бы пропустить любой суффикс. Причину не раскрываем - тот же ответ.
+  const tooLong = Buffer.byteLength(input.password, 'utf8') > MAX_PASSWORD_BYTES;
+
+  if (!user?.passwordHash || tooLong) {
     // нет пользователя или аккаунт только для Яндекса: выравниваем время ответа
     await verifyDummyPassword(input.password);
     throw invalidCredentials();

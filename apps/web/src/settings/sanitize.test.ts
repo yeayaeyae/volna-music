@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_UI_SETTINGS,
-  isValidHexColor,
-  parseStoredSettings,
-  sanitizeUiSettings,
-  uiSettingsSchema,
-} from './schema';
+import { defaultUiSettings as DEFAULT_UI_SETTINGS, uiSettingsSchema } from '@volna/shared';
+import { isValidHexColor, parseStoredSettings, sanitizeUiSettings } from './sanitize';
 
 const valid = {
   version: 1,
@@ -85,10 +80,11 @@ describe('sanitizeUiSettings / parseStoredSettings', () => {
     expect(parseStoredSettings(JSON.stringify(valid))).toEqual(valid);
   });
 
-  it('умолчания: системная тема, сплошной фон, M, обычная плотность', () => {
+  it('умолчания из shared: тёмная тема, акцент #6d4aff, сплошной фон, M, обычная плотность', () => {
     expect(DEFAULT_UI_SETTINGS).toMatchObject({
       version: 1,
-      theme: 'system',
+      theme: 'dark',
+      accent: '#6d4aff',
       background: { type: 'solid' },
       fontSize: 'm',
       density: 'normal',

@@ -46,7 +46,7 @@ describe('US-34: GET/PUT /api/me/settings', () => {
     expect(res.body.data.settings).toEqual({
       version: 1,
       theme: 'dark',
-      accent: '#7c5cff',
+      accent: '#6d4aff',
       background: { type: 'solid' },
       fontSize: 'm',
       density: 'normal',

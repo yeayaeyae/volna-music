@@ -201,6 +201,8 @@
 
 Ошибки: 400 `VALIDATION_ERROR` (нет `code` или `state`), 400 `INVALID_STATE`, 400 `YANDEX_AUTH_FAILED`, 403 `ACCOUNT_BLOCKED`, 409 `ACCOUNT_CONFLICT`, 429 `RATE_LIMITED`, 502 `YANDEX_UNAVAILABLE`, 503 `YANDEX_NOT_CONFIGURED`.
 
+`YANDEX_AUTH_FAILED` также возвращается, если профиль Яндекса непригоден (нет `id` или он длиннее 64 символов). Слишком длинный аватар не ошибка: `avatarUrl` остаётся `null`.
+
 ---
 
 ## Settings (настройки оформления)
@@ -211,7 +213,7 @@
 {
   "version": 1,
   "theme": "dark",
-  "accent": "#7c5cff",
+  "accent": "#6d4aff",
   "background": { "type": "solid" },
   "fontSize": "m",
   "density": "normal"
@@ -227,7 +229,7 @@
 | `fontSize`   | `s` · `m` · `l`                                                                                                                             |
 | `density`    | `normal` · `compact`                                                                                                                        |
 
-Значение по умолчанию (`defaultUiSettings`): `dark`, `#7c5cff`, `solid`, `m`, `normal`. Картинка фона хранится только на устройстве, на сервер уходят `type`, `blur`, `dim`.
+Значение по умолчанию (`defaultUiSettings`): `dark`, `#6d4aff`, `solid`, `m`, `normal` (акцент `#6d4aff` даёт контраст с белым текстом ≥ 4.5:1, WCAG AA). Картинка фона хранится только на устройстве, на сервер уходят `type`, `blur`, `dim`.
 
 Эта схема — актуальный контракт; она заменяет таблицу значений в USER_STORIES §9 (там `S/M/L`, `comfortable`, `preset`, `blur` до 20).
 

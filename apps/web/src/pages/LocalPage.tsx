@@ -367,10 +367,14 @@ export function LocalPage() {
                     <button
                       type="button"
                       className="track-row__main"
-                      aria-label={`${isCurrent && isPlaying ? 'Пауза' : 'Воспроизвести'}: ${t.title} — ${t.artist}`}
                       aria-current={isCurrent ? 'true' : undefined}
                       onClick={() => playAt(i)}
                     >
+                      {/* доступное имя собирается из содержимого: оно начинается с действия и содержит весь
+                          видимый текст (WCAG 2.5.3 «Label in Name») */}
+                      <span className="visually-hidden">
+                        {isCurrent && isPlaying ? 'Пауза' : 'Воспроизвести'}:{' '}
+                      </span>
                       <span className="track-row__cover">
                         <Cover url={coverUrls[t.id]} className="cover--sm" />
                         {isCurrent && (

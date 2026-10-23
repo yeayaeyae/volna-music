@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
+import { settingsBodyParser } from './middleware/body.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import {
   createAuthLimiters,
@@ -39,13 +40,25 @@ export function createApp(options: AppOptions = {}) {
   );
   app.use(helmet());
   app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
+
+  // Лимиты частоты - до разбора тела: считаются все запросы (в т.ч. с битым JSON),
+  // а тяжёлые тела не разбираются после исчерпания лимита.
+  const { authLimiter, refreshLimiter } = createAuthLimiters({
+    ...defaultRateLimitConfig(),
+    ...options.rateLimit,
+  });
+  // login, register и yandex/callback делят один счётчик (один экземпляр limiter)
+  app.post(['/api/auth/register', '/api/auth/login', '/api/auth/yandex/callback'], authLimiter);
+  app.post('/api/auth/refresh', refreshLimiter);
+
+  // тело настроек - не более 4 КБ (по сырому телу), превышение -> 400 VALIDATION_ERROR;
+  // уже разобранное тело повторно глобальным парсером не читается
+  app.use('/api/me/settings', settingsBodyParser);
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  const limiters = createAuthLimiters({ ...defaultRateLimitConfig(), ...options.rateLimit });
-
   app.use('/api/health', healthRouter);
-  app.use('/api/auth', createAuthRouter(limiters));
+  app.use('/api/auth', createAuthRouter());
   app.use('/api/me', meRouter);
 
   app.use(notFound);

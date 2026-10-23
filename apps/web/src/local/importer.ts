@@ -4,6 +4,7 @@ import { deleteTrackRecord, putTrackRecord, type LocalTrackRecord } from './db';
 import { computeFingerprint, isDuplicate } from './dedupe';
 import { checkAudioFile, mimeForFile, resolveExtension } from './formats';
 import { readTrackInfo } from './metadata';
+import { verifyAudio } from './verify';
 
 export interface ImportReport {
   added: number;
@@ -68,6 +69,11 @@ export async function importFiles(files: File[], hooks: ImportHooks): Promise<Im
     let info;
     try {
       info = await readTrackInfo(file);
+      // расширение и MIME подделать легко, а music-metadata на мусоре не всегда бросает ошибку:
+      // проверяем сигнатуру контейнера, длительность и (при сомнении) пробное декодирование
+      const verdict = await verifyAudio(file, info.durationSec);
+      if (!verdict.ok) throw new Error('not decodable audio');
+      info = { ...info, durationSec: verdict.durationSec ?? info.durationSec };
     } catch {
       report.unreadable.push(file.name);
       continue;

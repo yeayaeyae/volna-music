@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { computeCssVars } from './apply';
 import { validateBackgroundFile } from './backgroundImage';
-import { DEFAULT_UI_SETTINGS } from './schema';
+import { defaultUiSettings as DEFAULT_UI_SETTINGS } from '@volna/shared';
 import { useSettingsStore } from './settingsStore';
 
 beforeEach(() => {
@@ -72,5 +72,15 @@ describe('validateBackgroundFile', () => {
     expect(validateBackgroundFile({ type: 'image/jpeg', size: 10 * 1024 * 1024 + 1 })).toMatch(
       /10 МБ/,
     );
+  });
+});
+
+describe('--accent-text в CSS-переменных', () => {
+  it('зависит от темы: в тёмной осветляется, в светлой затемняется', () => {
+    const dark = computeCssVars(DEFAULT_UI_SETTINGS, false, 'dark');
+    const light = computeCssVars(DEFAULT_UI_SETTINGS, false, 'light');
+    expect(dark['--accent']).toBe('#6d4aff');
+    expect(dark['--accent-text']).not.toBe('#6d4aff');
+    expect(light['--accent-text']).not.toBe(dark['--accent-text']);
   });
 });

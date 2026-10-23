@@ -1,20 +1,16 @@
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
 import * as controller from '../controllers/auth.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 
-export interface AuthRouterLimiters {
-  authLimiter: RequestHandler;
-  refreshLimiter: RequestHandler;
-}
-
-export function createAuthRouter({ authLimiter, refreshLimiter }: AuthRouterLimiters): Router {
+// Лимиты частоты для login/register/yandex-callback/refresh навешиваются в app.ts ДО разбора тела
+// запроса (express.json), чтобы считались все запросы, включая с битым или огромным телом.
+export function createAuthRouter(): Router {
   const router = Router();
 
-  // login, register и yandex/callback делят один счётчик (один экземпляр limiter)
-  router.post('/register', authLimiter, controller.register);
-  router.post('/login', authLimiter, controller.login);
-  router.post('/yandex/callback', authLimiter, controller.yandexCallback);
-  router.post('/refresh', refreshLimiter, controller.refresh);
+  router.post('/register', controller.register);
+  router.post('/login', controller.login);
+  router.post('/yandex/callback', controller.yandexCallback);
+  router.post('/refresh', controller.refresh);
   router.post('/logout', controller.logout);
   router.get('/me', requireAuth, controller.me);
   router.get('/yandex/url', controller.yandexUrl);

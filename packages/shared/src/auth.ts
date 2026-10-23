@@ -44,11 +44,21 @@ export const passwordSchema = requiredString('пароль')
   .refine((v) => /\p{L}/u.test(v), 'Пароль должен содержать хотя бы одну букву')
   .refine((v) => /\d/.test(v), 'Пароль должен содержать хотя бы одну цифру');
 
+/**
+ * Видимый символ: не пробельный (\p{Z}), не служебный (\p{C}: управляющие, форматирующие
+ * вроде U+200B-U+200D, U+2060, U+FEFF) и не «пустые» буквы-заполнители (Брайль U+2800, Hangul fillers).
+ */
+const VISIBLE_CHAR = new RegExp(
+  '[^\\p{Z}\\p{C}\u200B-\u200D\u2060\uFEFF\u2800\u115F\u1160\u3164\uFFA0]',
+  'u',
+);
+
 export const displayNameSchema = requiredString('имя')
   .trim()
   .min(1, 'Укажите имя')
   .max(50, 'Имя не длиннее 50 символов')
-  .refine((v) => !/\p{Cc}/u.test(v), 'Имя содержит недопустимые символы');
+  .refine((v) => !/\p{Cc}/u.test(v), 'Имя содержит недопустимые символы')
+  .refine((v) => VISIBLE_CHAR.test(v), 'Имя должно содержать хотя бы один видимый символ');
 
 export const usernameSchema = requiredString('username')
   .trim()

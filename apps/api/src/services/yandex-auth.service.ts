@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
+import { z } from 'zod';
 import { UniqueConstraintError } from 'sequelize';
 import type { YandexCallbackInput } from '@volna/shared';
 import { env } from '../config/env.js';
 import { sequelize } from '../db/sequelize.js';
 import { OAUTH_STATE_TTL_SEC } from '../lib/auth-constants.js';
 import { HttpError } from '../middleware/errors.js';
-import type { User } from '../models/index.js';
+import { User } from '../models/index.js';
 import {
   exchangeCodeForToken,
   fetchYandexProfile,
@@ -93,6 +94,39 @@ async function consumeState(state: string, cookieState: string | undefined): Pro
   rememberUsedState(payload.jti, payload.exp * 1000);
 }
 
+// Профиль от Яндекса - недоверенные данные: id обязателен и должен влезать в yandex_id (64),
+// остальное при некорректности/избыточной длине просто отбрасывается или обрезается.
+const text = (max: number) =>
+  z
+    .string()
+    .transform((v) => v.replaceAll('\u0000', '').slice(0, max))
+    .nullable()
+    .catch(null);
+
+const profileSchema = z.object({
+  id: z.string().min(1).max(64),
+  login: text(100),
+  defaultEmail: text(300),
+  displayName: text(100),
+  realName: text(100),
+  // длинный avatar id не должен ломать вход: аватар просто не сохраняется
+  defaultAvatarId: z.string().min(1).max(300).nullable().catch(null),
+  isAvatarEmpty: z.boolean().catch(false),
+});
+
+function parseProfile(raw: YandexProfile): YandexProfile {
+  const parsed = profileSchema.safeParse(raw);
+  if (!parsed.success) {
+    // профиль без пригодного идентификатора - вход невозможен; 4xx, а не 500
+    throw new HttpError(
+      400,
+      'YANDEX_AUTH_FAILED',
+      'Не удалось войти через Яндекс, попробуйте снова',
+    );
+  }
+  return parsed.data;
+}
+
 function profileEmail(profile: YandexProfile): string | null {
   const email = profile.defaultEmail?.trim().toLowerCase();
   return email && email.length <= 254 ? email : null;
@@ -106,7 +140,8 @@ function profileDisplayName(profile: YandexProfile): string {
 function profileAvatar(profile: YandexProfile): string | null {
   if (profile.isAvatarEmpty || !profile.defaultAvatarId) return null;
   const id = profile.defaultAvatarId.split('/').map(encodeURIComponent).join('/');
-  return `https://avatars.yandex.net/get-yapic/${id}/islands-200`;
+  const url = `https://avatars.yandex.net/get-yapic/${id}/islands-200`;
+  return url.length <= 500 ? url : null; // колонка avatar_url - VARCHAR(500)
 }
 
 /** Сопоставление по USER_STORIES US-05: yandex_id -> email -> новый пользователь. */
@@ -120,20 +155,28 @@ async function resolveUser(profile: YandexProfile): Promise<User> {
   if (email) {
     const byEmail = await findUserByEmail(email);
     if (byEmail) {
-      if (byEmail.yandexId !== null) {
-        throw new HttpError(
-          409,
-          'ACCOUNT_CONFLICT',
-          'Этот email привязан к другому аккаунту Яндекса',
-        );
-      }
-      if (byEmail.blockedAt) throw accountBlocked();
-      // подтверждения email нет: сбрасываем пароль и отзываем сессии (решение владельца, TZ 7.1)
-      await sequelize.transaction(async (transaction) => {
-        await byEmail.update({ yandexId: profile.id, passwordHash: null }, { transaction });
-        await revokeAllSessions(byEmail.id, transaction);
+      // подтверждения email нет: сбрасываем пароль и отзываем сессии (решение владельца, TZ 7.1).
+      // Строка блокируется (SELECT ... FOR UPDATE) и состояние перечитывается под блокировкой:
+      // при гонке двух привязок к одному email второй увидит чужой yandex_id и получит 409.
+      return sequelize.transaction(async (transaction) => {
+        const locked = await User.scope('withPassword').findByPk(byEmail.id, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!locked) throw new HttpError(401, 'UNAUTHORIZED', 'Требуется авторизация');
+        if (locked.yandexId === profile.id) return locked; // тот же Яндекс-аккаунт уже привязан
+        if (locked.yandexId !== null) {
+          throw new HttpError(
+            409,
+            'ACCOUNT_CONFLICT',
+            'Этот email привязан к другому аккаунту Яндекса',
+          );
+        }
+        if (locked.blockedAt) throw accountBlocked();
+        await locked.update({ yandexId: profile.id, passwordHash: null }, { transaction });
+        await revokeAllSessions(locked.id, transaction);
+        return locked;
       });
-      return byEmail;
     }
   }
 
@@ -157,7 +200,7 @@ export async function yandexCallback(
   await consumeState(input.state, cookieState);
 
   const token = await exchangeCodeForToken(input.code);
-  const profile = await fetchYandexProfile(token);
+  const profile = parseProfile(await fetchYandexProfile(token));
 
   let user: User;
   try {

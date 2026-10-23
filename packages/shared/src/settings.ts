@@ -30,7 +30,8 @@ export type UiBackground = z.infer<typeof uiBackgroundSchema>;
 export const defaultUiSettings: UiSettings = {
   version: 1,
   theme: 'dark',
-  accent: '#7c5cff',
+  // контраст белого текста на #6d4aff ≥ 4.5:1 (у #7c5cff — 4.35:1, ниже AA)
+  accent: '#6d4aff',
   background: { type: 'solid' },
   fontSize: 'm',
   density: 'normal',

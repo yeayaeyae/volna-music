@@ -26,14 +26,11 @@ export function MiniPlayer() {
       <button
         type="button"
         className="mini-player__track"
-        aria-label={
-          track
-            ? `Открыть плеер: ${track.title} — ${track.artist}`
-            : 'Открыть плеер: ничего не играет'
-        }
         aria-haspopup="dialog"
         onClick={() => setExpanded(true)}
       >
+        {/* доступное имя собирается из содержимого: действие + весь видимый текст (WCAG 2.5.3) */}
+        <span className="visually-hidden">Открыть плеер: </span>
         <Cover url={track?.coverUrl} className="cover--sm" />
         <span className="mini-player__info">
           <span className="mini-player__title">{track?.title ?? 'Ничего не играет'}</span>

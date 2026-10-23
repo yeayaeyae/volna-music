@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, hexToRgb, readableTextColor, relativeLuminance } from './contrast';
+import {
+  accentTextColor,
+  contrastRatio,
+  hexToRgb,
+  mixHex,
+  readableTextColor,
+  relativeLuminance,
+} from './contrast';
 
 describe('hexToRgb', () => {
   it('разбирает #rrggbb и #rgb', () => {
@@ -45,5 +52,53 @@ describe('readableTextColor', () => {
           const hex = '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
           expect(contrastRatio(hex, readableTextColor(hex))).toBeGreaterThanOrEqual(4.5);
         }
+  });
+});
+
+describe('accentTextColor (--accent-text)', () => {
+  const surfaces = {
+    dark: ['#0f0f14', '#181820', '#22222c'],
+    light: ['#f5f5f8', '#ffffff', '#ececf3'],
+  } as const;
+
+  it('акцент по умолчанию на тёмной поверхности осветляется до ≥ 4.5:1 (в т.ч. на подсветке строки)', () => {
+    const text = accentTextColor('#6d4aff', 'dark');
+    expect(text).not.toBe('#6d4aff');
+    for (const s of surfaces.dark) {
+      expect(contrastRatio(text, s)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(text, mixHex('#6d4aff', s, 0.18))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('достаточно контрастный акцент не меняется', () => {
+    expect(accentTextColor('#ffff00', 'dark')).toBe('#ffff00');
+    expect(accentTextColor('#000000', 'light')).toBe('#000000');
+  });
+
+  it('на светлой теме светлые акценты затемняются', () => {
+    const text = accentTextColor('#ffff00', 'light');
+    expect(text).not.toBe('#ffff00');
+    for (const s of surfaces.light) {
+      expect(contrastRatio(text, s)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('любой цвет из сетки в обеих темах даёт контраст ≥ 4.5:1 на всех поверхностях', () => {
+    const steps = [0, 85, 170, 255];
+    for (const theme of ['dark', 'light'] as const)
+      for (const r of steps)
+        for (const g of steps)
+          for (const b of steps) {
+            const hex = '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+            const text = accentTextColor(hex, theme);
+            for (const s of surfaces[theme]) {
+              expect(contrastRatio(text, s), `${hex} ${theme} на ${s}`).toBeGreaterThanOrEqual(4.5);
+              expect(contrastRatio(text, mixHex(hex, s, 0.18))).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+  });
+
+  it('не-цвет возвращается как есть', () => {
+    expect(accentTextColor('red', 'dark')).toBe('red');
   });
 });

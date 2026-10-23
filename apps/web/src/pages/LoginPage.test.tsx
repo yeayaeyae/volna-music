@@ -1,0 +1,201 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, type InitialEntry } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GuestOnly } from '../auth/GuestOnly';
+import { useAuthStore } from '../auth/authStore';
+import { fail, mockFetch, ok, authResponse, setAuthed, setGuest } from '../test/helpers';
+import { LoginPage } from './LoginPage';
+
+vi.mock('../lib/navigate', () => ({ navigateExternal: vi.fn() }));
+import { navigateExternal } from '../lib/navigate';
+
+function renderLogin(entry: InitialEntry = '/login') {
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            <GuestOnly>
+              <LoginPage />
+            </GuestOnly>
+          }
+        />
+        <Route path="/register" element={<p>Страница регистрации</p>} />
+        <Route path="*" element={<p>Другая страница</p>} />
+        <Route path="/collection" element={<p>Страница коллекции</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+function fill(email: string, password: string) {
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } });
+  fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: password } });
+}
+
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Войти' }));
+
+beforeEach(() => {
+  setGuest();
+  sessionStorage.clear();
+  vi.mocked(navigateExternal).mockClear();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('LoginPage', () => {
+  it('клиентская валидация теми же схемами: запрос не уходит', async () => {
+    const api = mockFetch({});
+    renderLogin();
+    submit();
+    expect(await screen.findByText('Введите корректный email')).toBeInTheDocument();
+    expect(screen.getByText('Введите пароль')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('успех: нормализованный email уходит на сервер, редирект на страницу, откуда пришли', async () => {
+    const api = mockFetch({
+      'POST /api/auth/login': () => ok(authResponse('tok')),
+    });
+    renderLogin({ pathname: '/login', state: { from: '/collection' } });
+    fill('  Anna@Example.com ', 'abcdef12');
+    submit();
+
+    expect(await screen.findByText('Страница коллекции')).toBeInTheDocument();
+    expect(api.calls[0]?.body).toEqual({ email: 'anna@example.com', password: 'abcdef12' });
+    expect(api.calls[0]?.headers.get('Authorization')).toBeNull();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'authed', accessToken: 'tok' });
+  });
+
+  it('без исходной страницы после входа попадаем на /', async () => {
+    mockFetch({ 'POST /api/auth/login': () => ok(authResponse()) });
+    renderLogin();
+    fill('anna@example.com', 'abcdef12');
+    submit();
+    expect(await screen.findByText('Другая страница')).toBeInTheDocument();
+  });
+
+  it('неверные данные: сообщение по коду, пароль очищен, email сохранён', async () => {
+    mockFetch({
+      'POST /api/auth/login': () => fail(401, 'INVALID_CREDENTIALS', 'Неверный email или пароль'),
+    });
+    renderLogin();
+    fill('anna@example.com', 'wrongpass1');
+    submit();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Неверный email или пароль');
+    expect(screen.getByLabelText('Email')).toHaveValue('anna@example.com');
+    expect(screen.getByLabelText('Пароль')).toHaveValue('');
+    expect(screen.getByLabelText('Пароль')).toHaveFocus();
+    expect(useAuthStore.getState().status).toBe('guest');
+  });
+
+  it('details сервера показываются у полей', async () => {
+    mockFetch({
+      'POST /api/auth/login': () =>
+        fail(400, 'VALIDATION_ERROR', 'Проверьте введённые данные', {
+          details: [
+            { field: 'email', message: 'Сервер: email некорректен' },
+            { field: 'body', message: 'Тело запроса неверно' },
+          ],
+        }),
+    });
+    renderLogin();
+    fill('anna@example.com', 'abcdef12');
+    submit();
+
+    expect(await screen.findByText('Сервер: email некорректен')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Сервер: email некорректен');
+    expect(screen.getByText('Тело запроса неверно')).toBeInTheDocument();
+  });
+
+  it('429: сообщение с Retry-After, кнопка заблокирована с обратным отсчётом', async () => {
+    const api = mockFetch({
+      'POST /api/auth/login': () =>
+        fail(429, 'RATE_LIMITED', 'Слишком много попыток', { headers: { 'Retry-After': '2' } }),
+    });
+    renderLogin();
+    fill('anna@example.com', 'abcdef12');
+    submit();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Слишком много попыток. Повторите через 2 с',
+    );
+    const button = screen.getByRole('button', { name: 'Повторите через 2 с' });
+    expect(button).toBeDisabled();
+
+    fireEvent.click(button);
+    expect(api.calls).toHaveLength(1);
+
+    // отсчёт идёт, по окончании кнопка снова доступна, а сообщение исчезает
+    expect(
+      await screen.findByRole('button', { name: 'Повторите через 1 с' }, { timeout: 2500 }),
+    ).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Войти' })).toBeEnabled(), {
+      timeout: 2500,
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('403 ACCOUNT_BLOCKED: понятный текст', async () => {
+    mockFetch({
+      'POST /api/auth/login': () => fail(403, 'ACCOUNT_BLOCKED', 'Аккаунт заблокирован'),
+    });
+    renderLogin();
+    fill('anna@example.com', 'abcdef12');
+    submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/заблокирован администратором/);
+  });
+
+  it('вошедшего с /login уводит на /', () => {
+    setAuthed();
+    renderLogin();
+    expect(screen.getByText('Другая страница')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Вход' })).not.toBeInTheDocument();
+  });
+
+  it('есть ссылка на регистрацию', () => {
+    renderLogin();
+    fireEvent.click(screen.getByRole('link', { name: 'Зарегистрироваться' }));
+    expect(screen.getByText('Страница регистрации')).toBeInTheDocument();
+  });
+});
+
+describe('YandexButton на странице входа', () => {
+  it('запрашивает url, запоминает страницу возврата и уходит на Яндекс', async () => {
+    const url = 'https://oauth.yandex.ru/authorize?response_type=code&state=abc';
+    const api = mockFetch({ 'GET /api/auth/yandex/url': () => ok({ url }) });
+    renderLogin({ pathname: '/login', state: { from: '/collection' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Войти с Яндекс ID' }));
+
+    await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith(url));
+    expect(api.calls[0]?.headers.get('Authorization')).toBeNull();
+    expect(sessionStorage.getItem('volna:return-to')).toBe('/collection');
+  });
+
+  it('503 YANDEX_NOT_CONFIGURED: кнопка сообщает, что вход недоступен', async () => {
+    mockFetch({
+      'GET /api/auth/yandex/url': () => fail(503, 'YANDEX_NOT_CONFIGURED', 'Не настроено'),
+    });
+    renderLogin();
+    fireEvent.click(screen.getByRole('button', { name: 'Войти с Яндекс ID' }));
+
+    const button = await screen.findByRole('button', {
+      name: 'Вход через Яндекс пока недоступен',
+    });
+    expect(button).toBeDisabled();
+    expect(navigateExternal).not.toHaveBeenCalled();
+  });
+
+  it('небезопасный адрес не открывается', async () => {
+    mockFetch({
+      'GET /api/auth/yandex/url': () => ok({ url: 'javascript:alert(1)' }),
+    });
+    renderLogin();
+    fireEvent.click(screen.getByRole('button', { name: 'Войти с Яндекс ID' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(navigateExternal).not.toHaveBeenCalled();
+  });
+});

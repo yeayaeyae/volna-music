@@ -1,9 +1,11 @@
-import { Check, Heart, ImagePlus, RotateCcw } from 'lucide-react';
+import { Check, CloudOff, Heart, ImagePlus, RotateCcw } from 'lucide-react';
 import { useRef, useState, type CSSProperties } from 'react';
+import { useAuthStore } from '../auth/authStore';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ACCENT_PRESETS, GRADIENT_PRESETS } from '../settings/presets';
-import type { Density, FontSize, ThemeMode } from '../settings/schema';
 import { useSettingsStore } from '../settings/settingsStore';
+import { useSyncStore } from '../settings/sync';
+import type { Density, FontSize, ThemeMode } from '../settings/types';
 
 interface Option<T extends string> {
   value: T;
@@ -107,6 +109,8 @@ export function SettingsPage() {
   const setImageParams = useSettingsStore((s) => s.setImageParams);
   const setBackgroundImage = useSettingsStore((s) => s.setBackgroundImage);
   const reset = useSettingsStore((s) => s.reset);
+  const isAuthed = useAuthStore((s) => s.status === 'authed');
+  const syncStatus = useSyncStore((s) => s.status);
 
   const [imageError, setImageError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -121,7 +125,16 @@ export function SettingsPage() {
   return (
     <section className="settings-page">
       <h1>Оформление</h1>
-      <p className="muted">Изменения применяются сразу и сохраняются на этом устройстве.</p>
+      <p className="muted">
+        {isAuthed
+          ? 'Изменения применяются сразу, сохраняются на этом устройстве и в вашем профиле.'
+          : 'Изменения применяются сразу и сохраняются на этом устройстве. Войдите, чтобы оформление было одинаковым на всех устройствах.'}
+      </p>
+      {isAuthed && syncStatus === 'error' && (
+        <p className="sync-badge" role="status">
+          <CloudOff size={14} aria-hidden="true" /> Не сохранено в профиле
+        </p>
+      )}
 
       <Preview />
 

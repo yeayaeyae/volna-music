@@ -24,12 +24,27 @@ export function zodDetails(error: ZodError): ValidationErrorDetail[] {
   }));
 }
 
-/** Ошибки body-parser (невалидный JSON, слишком большое тело) имеют status и type. */
+/**
+ * Клиентские ошибки разбора тела (body-parser / raw-body / zlib) - всегда 4xx, никогда 500:
+ * entity.parse.failed, entity.too.large, charset.unsupported, encoding.unsupported,
+ * request.aborted, request.size.invalid, битый gzip и т.п. У них есть status 4xx и type
+ * (у ошибок распаковки brotli/gzip type нет, но есть status 400 и код ERR_ или Z_).
+ */
 function bodyParserError(err: unknown): { status: number; type: string } | null {
   if (typeof err !== 'object' || err === null) return null;
-  const { status, type } = err as { status?: unknown; type?: unknown };
-  if (typeof status === 'number' && typeof type === 'string' && type.startsWith('entity.')) {
-    return { status, type };
+  const { status, statusCode, type, code } = err as {
+    status?: unknown;
+    statusCode?: unknown;
+    type?: unknown;
+    code?: unknown;
+  };
+  const httpStatus = typeof status === 'number' ? status : statusCode;
+  // status 4xx выставляют body-parser, raw-body и распаковка (у brotli/gzip type нет, но status 400)
+  if (typeof httpStatus === 'number' && httpStatus >= 400 && httpStatus < 500) {
+    return { status: httpStatus, type: typeof type === 'string' ? type : 'unknown' };
+  }
+  if (typeof code === 'string' && code.startsWith('Z_')) {
+    return { status: 400, type: 'encoding.invalid' };
   }
   return null;
 }
@@ -59,7 +74,9 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
         message:
           parserError.type === 'entity.too.large'
             ? 'Слишком большое тело запроса'
-            : 'Некорректный JSON в теле запроса',
+            : parserError.type === 'entity.parse.failed'
+              ? 'Некорректный JSON в теле запроса'
+              : 'Не удалось обработать тело запроса',
         details: [{ field: 'body', message: 'Тело запроса не удалось разобрать' }],
       },
     };

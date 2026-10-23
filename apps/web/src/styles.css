@@ -22,6 +22,8 @@
 
   /* настраиваемое пользователем */
   --accent: #6d4aff;
+  /* акцент для текста: apply.ts доводит его до контраста 4.5:1; здесь значение для акцента по умолчанию */
+  --accent-text: #9f88ff;
   --on-accent: #ffffff;
   --font-scale: 1;
   --density: 1;
@@ -42,6 +44,9 @@
   --sp-4: calc(1rem * var(--density));
   --sp-5: calc(1.5rem * var(--density));
   --row-cover: calc(2.5rem * (1 - (1 - var(--density)) * 0.8));
+  /* строка списка: при density 1 → 0.5rem и 1.45, при 0.75 → 0.25rem и 1.25 (строка ниже ≥ 20 %, US-32.3) */
+  --row-pad: calc(0.5rem * (2 * var(--density) - 1));
+  --row-lh: calc(0.8 * var(--density) + 0.65);
   --radius: 0.75rem;
 
   /* геометрия оболочки */
@@ -60,6 +65,7 @@
 }
 
 [data-theme='light'] {
+  --accent-text: #593dd1;
   color-scheme: light;
   --bg: #f5f5f8;
   --surface-solid: #ffffff;
@@ -185,7 +191,7 @@ button:disabled {
 .logo {
   font-size: 1.375rem;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-bottom: var(--sp-5);
 }
 
@@ -243,7 +249,7 @@ button:disabled {
 }
 
 .icon-btn--active {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .icon-btn--sm {
@@ -805,7 +811,7 @@ button:disabled {
   gap: var(--sp-3);
   min-width: 0;
   min-height: var(--touch);
-  padding: var(--sp-2) var(--sp-2);
+  padding: var(--row-pad) var(--sp-2);
   border: none;
   border-radius: 0.5rem;
   background: transparent;
@@ -837,6 +843,7 @@ button:disabled {
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  line-height: var(--row-lh);
 }
 
 .track-row__title,
@@ -848,7 +855,7 @@ button:disabled {
 }
 
 .track-row--current .track-row__title {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .track-row__sub,
@@ -1042,10 +1049,296 @@ button:disabled {
   flex: 1 1 8rem;
 }
 
+/* ───────── Шапка и аккаунт ───────── */
+.main-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: 3.5rem;
+  padding: var(--sp-2) var(--sp-4) 0;
+}
+
+.topbar__brand {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.main-col > .content {
+  flex: 1;
+}
+
+.btn--sm {
+  padding: 0 var(--sp-3);
+  font-size: 0.9375rem;
+}
+
+.btn--block {
+  width: 100%;
+}
+
+.account {
+  position: relative;
+}
+
+.account-placeholder {
+  display: block;
+  width: var(--touch);
+  height: var(--touch);
+}
+
+.account__trigger {
+  display: grid;
+  place-items: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+  user-select: none;
+}
+
+.avatar--initials::before {
+  content: attr(data-initials);
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.account__panel {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: min(16rem, calc(100vw - 2rem));
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  box-shadow: var(--shadow);
+}
+
+.account__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.account__name,
+.account__username {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account__item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--touch);
+  padding: 0 var(--sp-3);
+  border: none;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+}
+
+.account__item:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+/* ───────── Вход и регистрация ───────── */
+.auth-page {
+  width: 100%;
+  max-width: 26rem;
+  margin: 0 auto;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin-top: var(--sp-4);
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.form-field__label {
+  font-weight: 600;
+}
+
+.form-field__hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.form-field__error {
+  margin: 0;
+  color: var(--bad);
+  font-size: 0.875rem;
+}
+
+.input {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.password-wrap {
+  position: relative;
+}
+
+.input--password {
+  padding-right: calc(var(--touch) + var(--sp-1));
+}
+
+.password-wrap__toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.counter {
+  font-variant-numeric: tabular-nums;
+}
+
+.counter--over {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0;
+  color: var(--muted);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.btn--yandex {
+  width: 100%;
+  background: #000;
+  color: #fff;
+  border-color: #000;
+}
+
+.btn--yandex:disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-color: var(--border);
+  opacity: 1;
+}
+
+.ya-logo {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #fc3f1d;
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.yandex .form-field__error {
+  margin-top: var(--sp-2);
+}
+
+.auth-switch {
+  margin-top: var(--sp-4);
+  text-align: center;
+}
+
+/* ссылки — цветом текста с подчёркиванием: акцент на тёмном фоне не даёт контраст 4.5:1 */
+.auth-switch a {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 var(--sp-2);
+  padding: 0.125rem var(--sp-2);
+  border: 1px solid var(--bad);
+  border-radius: 999px;
+  color: var(--bad);
+  font-size: 0.8125rem;
+}
+
 /* ───────── Десктоп ───────── */
 @media (min-width: 721px) {
   :root {
     --player-h: 5.25rem;
+  }
+
+  .topbar {
+    justify-content: flex-end;
+    padding: var(--sp-3) var(--sp-5) 0;
+  }
+
+  .topbar__brand {
+    display: none;
   }
 
   .only-desktop {
@@ -1122,8 +1415,9 @@ button:disabled {
     flex-direction: column;
     justify-content: center;
     gap: 0.125rem;
-    padding: var(--sp-1);
-    font-size: 0.6875rem;
+    padding: var(--sp-1) 2px;
+    /* подписи не обрезаются: кегль подстраивается под ширину экрана (5 пунктов в ряд) */
+    font-size: min(0.6875rem, 2.9vw);
     line-height: 1.2;
     text-align: center;
   }

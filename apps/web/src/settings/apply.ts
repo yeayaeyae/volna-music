@@ -1,6 +1,6 @@
-import { readableTextColor } from './contrast';
+import { accentTextColor, readableTextColor } from './contrast';
 import { findGradient } from './presets';
-import type { UiSettings } from './schema';
+import type { UiSettings } from '@volna/shared';
 
 /** Кэш уже посчитанных CSS-переменных: его читает inline-скрипт в index.html до рендера. */
 export const CSS_CACHE_KEY = 'volna:ui-css';
@@ -31,7 +31,11 @@ export function resolveTheme(
  * она живёт только в IndexedDB и подставляется отдельно.
  * Если тип фона 'image', а картинки на устройстве нет — показываем сплошной фон.
  */
-export function computeCssVars(settings: UiSettings, hasImage: boolean): Record<string, string> {
+export function computeCssVars(
+  settings: UiSettings,
+  hasImage: boolean,
+  theme: ResolvedTheme = resolveTheme(settings.theme),
+): Record<string, string> {
   const bg = settings.background;
   const gradient = bg.type === 'gradient' ? findGradient(bg.gradientId) : undefined;
   const useImage = bg.type === 'image' && hasImage;
@@ -40,6 +44,8 @@ export function computeCssVars(settings: UiSettings, hasImage: boolean): Record<
   return {
     '--accent': settings.accent,
     '--on-accent': readableTextColor(settings.accent),
+    // акцент для текста и иконок на поверхностях: доведён до контраста ≥ 4.5:1 в текущей теме
+    '--accent-text': accentTextColor(settings.accent, theme),
     '--font-scale': FONT_SCALE[settings.fontSize],
     '--density': settings.density === 'compact' ? '0.75' : '1',
     '--bg-gradient-dark': gradient ? gradient.dark : 'none',
@@ -54,14 +60,14 @@ export function computeCssVars(settings: UiSettings, hasImage: boolean): Record<
 export function applySettings(settings: UiSettings, imageUrl: string | null): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  const vars = computeCssVars(settings, imageUrl !== null);
+  const theme = resolveTheme(settings.theme);
+  const vars = computeCssVars(settings, imageUrl !== null, theme);
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.style.setProperty(
     '--bg-image',
     imageUrl && settings.background.type === 'image' ? `url("${imageUrl}")` : 'none',
   );
 
-  const theme = resolveTheme(settings.theme);
   root.setAttribute('data-theme', theme);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme]);
 
