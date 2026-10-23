@@ -1,0 +1,196 @@
+:root {
+  --bg: #0f0f14;
+  --surface: #181820;
+  --surface-2: #22222c;
+  --text: #f2f2f5;
+  --muted: #9a9aa8;
+  --accent: #7c5cff;
+  --ok: #3ccf7a;
+  --bad: #ff5c6c;
+  --player-h: 72px;
+  color-scheme: dark;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 100dvh;
+  padding-bottom: var(--player-h);
+}
+
+.sidebar {
+  background: var(--surface);
+  padding: 20px 16px;
+}
+
+.logo {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 24px;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-link {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.nav-link:hover {
+  color: var(--text);
+}
+
+.nav-link.active {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.content {
+  padding: 24px;
+  min-width: 0;
+}
+
+.card {
+  margin-top: 24px;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 20px;
+  max-width: 420px;
+}
+
+.status-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+
+.dot--up {
+  background: var(--ok);
+}
+
+.dot--down {
+  background: var(--bad);
+}
+
+.mini-player {
+  position: fixed;
+  inset: auto 0 0 0;
+  height: var(--player-h);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface-2);
+  border-top: 1px solid #2e2e3a;
+}
+
+.mini-player__cover {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  background: var(--surface);
+  flex: none;
+}
+
+.mini-player__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.mini-player__title {
+  font-weight: 600;
+}
+
+.mini-player__artist {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.mini-player__play {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 16px;
+}
+
+.mini-player__play:disabled {
+  opacity: 0.4;
+}
+
+/* Мобильные: навигация уходит в нижнюю панель над плеером */
+@media (max-width: 720px) {
+  .app {
+    grid-template-columns: 1fr;
+    padding-bottom: calc(var(--player-h) + 56px);
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: auto 0 var(--player-h) 0;
+    height: 56px;
+    padding: 0 8px;
+    z-index: 1;
+    border-top: 1px solid #2e2e3a;
+  }
+
+  .logo {
+    display: none;
+  }
+
+  .nav {
+    flex-direction: row;
+    justify-content: space-around;
+    height: 100%;
+    align-items: center;
+  }
+
+  .content {
+    padding: 16px;
+  }
+}
