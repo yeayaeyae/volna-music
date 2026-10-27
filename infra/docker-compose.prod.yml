@@ -1,0 +1,200 @@
+# Production Volna: PostgreSQL, MinIO, API, Nginx (статика + reverse proxy + HTTPS), certbot.
+# Запускать из корня репозитория, секреты берутся из корневого .env:
+#   docker compose --env-file .env -f infra/docker-compose.prod.yml up -d
+# Обычно это делает infra/scripts/deploy.sh. Подробности: infra/README.md.
+
+name: volna
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '5'
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?задайте POSTGRES_DB в .env}
+      POSTGRES_USER: ${POSTGRES_USER:?задайте POSTGRES_USER в .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+    networks: [internal]
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?задайте MINIO_ROOT_USER в .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?задайте MINIO_ROOT_PASSWORD в .env}
+    volumes:
+      - minio-data:/data
+    # консоль только с localhost сервера (доступ через ssh -L 9001:localhost:9001)
+    ports:
+      - '127.0.0.1:9001:9001'
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *default-logging
+    networks: [internal]
+
+  # Одноразовый контейнер: создаёт бакеты и выходит. Безопасно запускать повторно.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: 'no'
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing local/audio-original
+        mc mb --ignore-existing local/audio
+        mc mb --ignore-existing local/covers
+        # аудио приватное: доступ только по presigned URL (Nginx пускает наружу лишь GET /audio/)
+        mc anonymous set none local/audio-original
+        mc anonymous set none local/audio
+        mc anonymous set none local/covers
+        echo "MinIO: бакеты готовы"
+    logging: *default-logging
+    networks: [internal]
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    image: volna-api:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      PORT: '4000'
+      # адрес сайта: CORS и cookie
+      WEB_ORIGIN: https://${DOMAIN:?задайте DOMAIN в .env}
+      # пароль Postgres должен быть без спецсимволов URL (openssl rand -hex 24)
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?задайте JWT_ACCESS_SECRET в .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?задайте JWT_REFRESH_SECRET в .env}
+      BCRYPT_COST: ${BCRYPT_COST:-12}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+      RATE_LIMIT_AUTH_MAX: ${RATE_LIMIT_AUTH_MAX:-10}
+      RATE_LIMIT_REFRESH_MAX: ${RATE_LIMIT_REFRESH_MAX:-30}
+      # один доверенный прокси - Nginx
+      TRUST_PROXY: '1'
+      STORAGE_DRIVER: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      # API ходит в MinIO под root-учёткой MinIO
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET_AUDIO: ${S3_BUCKET_AUDIO:-audio}
+      S3_BUCKET_AUDIO_ORIGINAL: ${S3_BUCKET_AUDIO_ORIGINAL:-audio-original}
+      S3_BUCKET_COVERS: ${S3_BUCKET_COVERS:-covers}
+      # presigned URL выдаются браузеру: Nginx проксирует /audio/ на MinIO
+      S3_PUBLIC_ENDPOINT: https://${DOMAIN}
+      S3_PRESIGN_TTL_SEC: ${S3_PRESIGN_TTL_SEC:-1800}
+      YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
+      YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
+      YANDEX_REDIRECT_URI: https://${DOMAIN}/auth/yandex/callback
+      JAMENDO_CLIENT_ID: ${JAMENDO_CLIENT_ID:-}
+      JAMENDO_MIN_INTERVAL_MS: ${JAMENDO_MIN_INTERVAL_MS:-600}
+    # порты наружу не публикуются: api доступен только Nginx по внутренней сети
+    expose:
+      - '4000'
+    logging: *default-logging
+    networks: [internal]
+
+  # Миграции и сиды: `docker compose run --rm migrate` (профиль tools, при `up` не стартует).
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: migrate
+    image: volna-api-migrate:latest
+    profiles: [tools]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      BCRYPT_COST: ${BCRYPT_COST:-12}
+    networks: [internal]
+
+  nginx:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: volna-nginx:latest
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - certbot-etc:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    logging: *default-logging
+    networks: [internal]
+
+  # Продление сертификата Let's Encrypt (webroot). Первый выпуск: infra/scripts/init-cert.sh.
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    depends_on:
+      - nginx
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        trap exit TERM
+        while :; do
+          certbot renew --webroot -w /var/www/certbot --quiet
+          sleep 12h & wait $${!}
+        done
+    volumes:
+      - certbot-etc:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    logging: *default-logging
+    networks: [internal]
+
+networks:
+  internal:
+
+volumes:
+  postgres-data:
+  minio-data:
+  certbot-etc:
+  certbot-www:

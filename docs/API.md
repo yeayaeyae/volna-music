@@ -3,22 +3,22 @@
 Базовый путь `/api`. Ответ: `{ data, meta }`, ошибка: `{ error: { code, message, details? } }`. Подробный контракт Auth и Settings — ниже (раздел «Общие правила» и далее).
 Списки — пагинация `?page=&limit=`, в `meta` — `{ page, limit, total }`.
 
-| Группа     | Эндпоинты                                                                                                                                                                | Назначение                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
-| Auth       | `POST /auth/register` · `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` · `GET /auth/yandex/url` · `POST /auth/yandex/callback` · `GET /auth/me`         | Вход по email и через Яндекс ID      |
-| Search     | `GET /search?q=&type=track,album,artist` (playlist - с недели 5), `GET /home`                                                                                            | Единый поиск                         |
-| Tracks     | `GET /tracks` · `GET /tracks/:id` · `GET /tracks/:id/stream-url` · `GET /tracks/:id/stream` · `POST /tracks/:id/listen` · `GET /media/covers/:key`                       | Каталог и стриминг                   |
-| Albums     | `GET /albums` · `GET /albums/:id` · `POST/PATCH/DELETE /albums` (артист)                                                                                                 | Альбомы                              |
-| Artists    | `GET /artists` · `GET /artists/:slug` · `GET /artists/:slug/tracks` · `POST/DELETE /artists/:id/follow`                                                                  | Страницы артистов, подписки          |
-| Genres     | `GET /genres` · `GET /genres/:slug/tracks`                                                                                                                               | Жанры                                |
-| Library    | `GET /me/likes` · `PUT/DELETE /tracks/:id/like` · `PUT /tracks/:id/dislike` · `GET /me/history` · `GET /me/following`                                                    | Коллекция пользователя               |
-| Playlists  | `GET/POST /playlists` · `GET/PATCH/DELETE /playlists/:id` · `POST /playlists/:id/tracks` · `DELETE /playlists/:id/tracks/:trackId` · `PATCH /playlists/:id/tracks/order` | Плейлисты                            |
-| Wave       | `GET /wave?seed=genre:rock`                                                                                                                                              | «Моя волна» — порция рекомендаций    |
-| Social     | `GET/POST /tracks/:id/comments` · `DELETE /comments/:id` · `PUT/DELETE /tracks/:id/repost` · `GET /users/:username` · `GET /feed`                                        | Комментарии, репосты, профили, лента |
-| Uploads    | `POST /uploads` (multipart) · `GET /uploads/:id/status`                                                                                                                  | Загрузка треков артистом             |
-| Moderation | `GET /admin/moderation` · `POST /admin/tracks/:id/approve` · `POST /admin/tracks/:id/reject` · `GET /admin/reports`                                                      | Модерация                            |
-| Admin      | `POST /admin/import/jamendo` · `GET /admin/users` · `PATCH /admin/users/:id` · `GET /admin/stats`                                                                        | Администрирование                    |
-| Health     | `GET /health`                                                                                                                                                            | Доступность API, БД и MinIO          |
+| Группа     | Эндпоинты                                                                                                                                                                                | Назначение                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Auth       | `POST /auth/register` · `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` · `GET /auth/yandex/url` · `POST /auth/yandex/callback` · `GET /auth/me`                         | Вход по email и через Яндекс ID      |
+| Search     | `GET /search?q=&type=track,album,artist` (playlist - с недели 5), `GET /home`                                                                                                            | Единый поиск                         |
+| Tracks     | `GET /tracks` · `GET /tracks/:id` · `GET /tracks/:id/stream-url` · `GET /tracks/:id/stream` · `POST /tracks/:id/listen` · `GET /media/covers/:key`                                       | Каталог и стриминг                   |
+| Albums     | `GET /albums` · `GET /albums/:id` · `POST/PATCH/DELETE /albums` (артист)                                                                                                                 | Альбомы                              |
+| Artists    | `GET /artists` · `GET /artists/:slug` · `GET /artists/:slug/tracks` · `POST/DELETE /artists/:id/follow`                                                                                  | Страницы артистов, подписки          |
+| Genres     | `GET /genres` · `GET /genres/:slug/tracks`                                                                                                                                               | Жанры                                |
+| Library    | `PUT/DELETE /me/likes/{tracks,albums,artists,playlists}/:id` · `GET /me/likes/{tracks,albums,artists,playlists}` · `POST /me/likes/{…}/check` · `GET /me/collection` · `GET /me/history` | Лайки, коллекция, история            |
+| Playlists  | `GET /me/playlists` · `POST /playlists` · `GET/PATCH/DELETE /playlists/:id` · `POST /playlists/:id/tracks` · `DELETE /playlists/:id/tracks/:entryId` · `PUT /playlists/:id/tracks/order` | Плейлисты                            |
+| Wave       | `GET /wave?seed=genre:rock`                                                                                                                                                              | «Моя волна» — порция рекомендаций    |
+| Social     | `GET/POST /tracks/:id/comments` · `DELETE /comments/:id` · `PUT/DELETE /tracks/:id/repost` · `GET /users/:username` · `GET /feed`                                                        | Комментарии, репосты, профили, лента |
+| Uploads    | `POST /uploads` (multipart) · `GET /uploads/:id/status`                                                                                                                                  | Загрузка треков артистом             |
+| Moderation | `GET /admin/moderation` · `POST /admin/tracks/:id/approve` · `POST /admin/tracks/:id/reject` · `GET /admin/reports`                                                                      | Модерация                            |
+| Admin      | `POST /admin/import/jamendo` · `GET /admin/users` · `PATCH /admin/users/:id` · `GET /admin/stats`                                                                                        | Администрирование                    |
+| Health     | `GET /health`                                                                                                                                                                            | Доступность API, БД и MinIO          |
 
 ---
 
@@ -450,10 +450,10 @@
 
 Что отдаётся (зависит от того, где лежит аудио):
 
-| Источник аудио                                                        | Ответ                                                                                                                                                                              |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `audio_key`, драйвер `local`                                          | API отдаёт файл сам: `200` или `206` (Range); заголовки `Content-Type`, `Content-Length`, `Accept-Ranges: bytes`, `ETag`, `Last-Modified`, `Cache-Control: private, max-age=600`   |
-| `audio_key`, драйвер `s3`                                             | `302 Found`, `Location` — presigned URL MinIO (TTL `S3_PRESIGN_TTL_SEC`, по умолчанию 1800, не более 3600), `Cache-Control: no-store`. Range и условные запросы обрабатывает MinIO |
+| Источник аудио                                                        | Ответ                                                                                                                                                                                                                                         |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio_key`, драйвер `local`                                          | API отдаёт файл сам: `200` или `206` (Range); заголовки `Content-Type`, `Content-Length`, `Accept-Ranges: bytes`, `ETag`, `Last-Modified`, `Cache-Control: private, max-age=600`                                                              |
+| `audio_key`, драйвер `s3`                                             | `302 Found`, `Location` — presigned URL MinIO (TTL `S3_PRESIGN_TTL_SEC`, по умолчанию 1800, не более 3600), `Cache-Control: no-store`. Range и условные запросы обрабатывает MinIO                                                            |
 | нет `audio_key`, есть `audio_url` (импорт Jamendo без `--copy-audio`) | `302 Found` на внешний URL, `Cache-Control: no-store`. Не-ASCII символы адреса кодируются в `Location` (WHATWG URL, например кириллица -> `%D0%BC…`); адрес, который не разбирается как http(s) URL или содержит управляющие символы -> `404` |
 
 Почему для S3 редирект, а не прокси: трафик аудио идёт мимо Node.js (экономия CPU и памяти VPS), MinIO сам поддерживает Range. Цена: MinIO должен быть доступен браузеру по `S3_PUBLIC_ENDPOINT` (через Nginx), а истёкший presigned URL нужно перезапрашивать через `stream-url`.
@@ -473,7 +473,7 @@
 
 Требует Bearer access. Фиксирует прослушивание (история `listens`, счётчик `play_count`).
 
-Тело: `{ "secondsPlayed": 42, "source": "album" }`. `secondsPlayed` — целое 0…86400; `source` — `wave` · `playlist` · `album` · `artist` · `genre` · `search` · `home` (контекст запуска: откуда начато воспроизведение; значение вне списка — 400 `VALIDATION_ERROR`, поле `source`).
+Тело: `{ "secondsPlayed": 42, "source": "album" }`. `secondsPlayed` — целое 0…86400; `source` — `wave` · `playlist` · `album` · `artist` · `genre` · `search` · `home` · `collection` · `history` (контекст запуска: откуда начато воспроизведение; значение вне списка — 400 `VALIDATION_ERROR`, поле `source`).
 
 Правила:
 
@@ -525,3 +525,123 @@
 | `S3_PRESIGN_TTL_SEC`      | `1800`                                | TTL presigned URL, максимум 3600                    |
 | `JAMENDO_CLIENT_ID`       | пусто                                 | ключ Jamendo API                                    |
 | `JAMENDO_MIN_INTERVAL_MS` | `600`                                 | минимальная пауза между запросами к Jamendo         |
+
+---
+
+## Library: лайки, коллекция, плейлисты, история
+
+Схемы и DTO — `packages/shared/src/library.ts`. Все ответы раздела отдаются с `Cache-Control: private, no-store`.
+
+### Общие правила library
+
+- Все `/api/me/*` и запись в плейлисты требуют `Authorization: Bearer`. 401 `UNAUTHORIZED`, 403 `ACCOUNT_BLOCKED` — как в Auth. Исключение: `GET /api/playlists/:id` — токен необязателен (см. ниже); если заголовок `Authorization` передан, он обязан быть валидным (иначе 401).
+- Невидимые по правилам каталога сущности (трек не `published`, главный артист удалён и т. д.; альбом без видимых треков; мягко удалённый артист; чужой приватный плейлист) **не попадают в ответы** (списки, счётчики, `check`, коллекция, история, плейлисты), а на запись (`PUT` лайка, добавление в плейлист) дают 404 `NOT_FOUND`. Правила — те же `trackVisible` / `albumVisible` / `findPlayableTrack`, что у каталога и стриминга. Строки в БД при этом остаются: если трек снова становится видимым, лайк и место в плейлисте возвращаются.
+- Пагинация списков: `?page=&limit=` как в каталоге (`limit` 1…50, по умолчанию 20; `meta: { page, limit, total }`; `total` считается по видимым записям).
+- Path-параметры `:id` / `:entryId` — целое 1…2147483647, иначе 400 `VALIDATION_ERROR`.
+
+### Лайки, подписки, сохранённое
+
+Один набор эндпоинтов для четырёх видов сущностей `{kind}`:
+
+| `{kind}`    | Что                                  | Таблица               | Видимость цели                                                             |
+| ----------- | ------------------------------------ | --------------------- | -------------------------------------------------------------------------- |
+| `tracks`    | лайк трека                           | `likes` (`value = 1`) | трек виден (`trackVisible`)                                                |
+| `albums`    | сохранённый альбом                   | `saved_albums`        | альбом виден (`albumVisible`)                                              |
+| `artists`   | подписка на артиста                  | `follows`             | артист не удалён мягко (страница открывается и без треков)                 |
+| `playlists` | сохранённый чужой публичный плейлист | `saved_playlists`     | плейлист публичный (свой сохранить нельзя: 409 `CANNOT_SAVE_OWN_PLAYLIST`) |
+
+**`PUT /api/me/likes/{kind}/:id`** — поставить лайк / подписаться / сохранить. Идемпотентен: повторный вызов — тоже `204`, `created_at` не меняется. Ответ `204` без тела. Для треков, если там дизлайк (`value = -1`, для «Моей волны»), он заменяется лайком. Ошибки: 400, 401, 403 `ACCOUNT_BLOCKED`, 404 (цель не найдена или невидима).
+
+**`DELETE /api/me/likes/{kind}/:id`** — снять. Идемпотентен: `204`, даже если лайка не было, цель не существует или стала невидимой (снять можно всегда). Для треков удаляется только лайк (`value = 1`), дизлайк не затрагивается.
+
+**`GET /api/me/likes/{kind}`** — список, новые сверху (`created_at` убыв., затем `id` убыв.). `data` — `TrackDto[]` / `AlbumDto[]` / `ArtistDto[]` / `PlaylistDto[]`. `meta` — `{ page, limit, total }`. Артисты в списке — без требования «есть треки» (`trackCount` может быть 0).
+
+**`POST /api/me/likes/{kind}/check`** — пометка сердечек в списках. Тело: `{ "ids": [1, 2, 3] }` — 1…100 целых 1…2147483647 (дубли допустимы и схлопываются). Ответ `200`: `{ "data": { "1": true, "2": false, "3": false } }` — ключ на каждый переданный id; `true` только для видимого и лайкнутого. Неизвестный и невидимый id — `false`, не ошибка. Ошибки: 400 (пустой или более 100 id, не целые).
+
+### GET /api/me/collection
+
+Сводка для страницы «Моя коллекция». Ответ `200`:
+
+```json
+{
+  "data": {
+    "tracks": { "total": 42, "items": [] },
+    "albums": { "total": 3, "items": [] },
+    "artists": { "total": 5, "items": [] },
+    "playlists": { "total": 2, "items": [] },
+    "savedPlaylists": { "total": 1, "items": [] }
+  }
+}
+```
+
+`items` — первые 6 элементов в порядке соответствующего списка (`TrackDto[]`, `AlbumDto[]`, `ArtistDto[]`, `PlaylistDto[]` — свои плейлисты, новые сверху, и сохранённые чужие). `total` — число видимых элементов. `meta` нет.
+
+### Плейлисты
+
+`PlaylistDto`:
+
+```json
+{
+  "id": 12,
+  "title": "Для бега",
+  "description": "Быстрые треки",
+  "isPublic": true,
+  "coverUrl": null,
+  "trackCount": 18,
+  "owner": { "id": 1, "username": "anna", "displayName": "Аня", "avatarUrl": null },
+  "createdAt": "2026-10-27T10:00:00.000Z",
+  "updatedAt": "2026-10-27T10:05:00.000Z"
+}
+```
+
+`description` — `string | null`. `coverUrl` — обложка, заданная плейлисту (`/media/covers/<cover_key>`), иначе `null` (загрузка обложки плейлиста пока не реализована). `trackCount` — число **видимых** треков. `PlaylistDetailDto` = `PlaylistDto` + `tracks: PlaylistEntryDto[]`; `PlaylistEntryDto` = `{ "id": 301, "addedAt": "…", "track": TrackDto }`. `id` записи (`entryId`) — идентификатор вхождения трека в плейлист, по нему удаляют и переставляют; порядок массива `tracks` = порядок воспроизведения (позиции наружу не отдаются).
+
+Поля ввода (схемы в `packages/shared`):
+
+| Поле          | Правила                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`       | trim, 1…100 символов, без управляющих символов, хотя бы один видимый символ (те же правила, что у `displayName`)                                  |
+| `description` | необязательно; trim, до 500 символов; перевод строки допустим, остальные управляющие символы и NUL — нет; пустая строка и `null` = «без описания» |
+| `isPublic`    | boolean; при создании по умолчанию `false`                                                                                                        |
+
+Лимиты: у пользователя до **200** плейлистов (создание сверх лимита — 409 `PLAYLIST_LIMIT`), в плейлисте до **1000** записей (409 `PLAYLIST_TRACK_LIMIT`; лимит считается по всем записям, включая скрытые).
+
+**`GET /api/me/playlists`** — свои плейлисты, новые сверху (`created_at` убыв., `id` убыв.). `{ data: PlaylistDto[], meta: { page, limit, total } }`.
+
+**`POST /api/playlists`** — тело `{ "title": "Для бега", "description": "…", "isPublic": false }`. Ответ `201`: `{ data: PlaylistDto }`. Ошибки: 400, 401, 409 `PLAYLIST_LIMIT`.
+
+**`GET /api/playlists/:id`** — плейлист и его видимые треки (все, без пагинации; ≤ 1000). Доступен владельцу и любому (в том числе гостю без токена) для публичного плейлиста. Чужой приватный и несуществующий — одинаково 404 `NOT_FOUND` (существование не раскрывается). Ответ `200`: `{ data: PlaylistDetailDto }`.
+
+**`PATCH /api/playlists/:id`** — частичное обновление `title` / `description` / `isPublic` (минимум одно поле, иначе 400). Ответ `200`: `{ data: PlaylistDto }`. Только владелец. Чужой **публичный** плейлист — 403 `FORBIDDEN`; чужой **приватный** или несуществующий — 404.
+
+**`DELETE /api/playlists/:id`** — удаление вместе с записями и сохранениями у других пользователей. Ответ `204`. Права как у PATCH (403 / 404).
+
+**`POST /api/playlists/:id/tracks`** — тело `{ "trackId": 7 }`. Трек добавляется в конец. Трек должен быть виден, иначе 404. Дубли не создаются: если трек уже в плейлисте, возвращается существующая запись со статусом `200` (новая — `201`). Ответ: `{ data: PlaylistEntryDto }`. Ошибки: 400, 401, 403/404 (права как у PATCH), 404 (трек невиден), 409 `PLAYLIST_TRACK_LIMIT`.
+
+**`DELETE /api/playlists/:id/tracks/:entryId`** — убрать запись; оставшиеся сдвигаются без дыр. Ответ `204`. Ошибки: 403/404 по правам; 404 `NOT_FOUND`, если записи с таким `entryId` в этом плейлисте нет (в том числе при повторном вызове).
+
+**`PUT /api/playlists/:id/tracks/order`** — полная перестановка. Тело `{ "entryIds": [303, 301, 302] }` — все видимые записи плейлиста ровно по одному разу (до 1000, без дублей) в новом порядке. Если набор не совпадает с текущим (кто-то добавил или удалил запись) — 409 `PLAYLIST_CHANGED`, состояние не меняется; клиент перечитывает плейлист. Скрытые (невидимые) записи уходят в конец в прежнем относительном порядке. Ответ `204`.
+
+Конкурентность: каждое изменение состава или порядка выполняется в транзакции под блокировкой строки плейлиста (`SELECT … FOR UPDATE`), создание плейлиста — под блокировкой строки пользователя (лимит 200). Позиции в БД всегда плотные `0…n-1`; параллельные добавления не получают одинаковую позицию.
+
+### GET /api/me/history
+
+История прослушиваний из `listens`, новые сверху. `{ data: HistoryItemDto[], meta: { page, limit, total } }`.
+
+`HistoryItemDto`: `{ "id": 910, "track": TrackDto, "listenedAt": "…", "secondsPlayed": 187, "source": "album", "repeatCount": 3 }`.
+
+- Учитываются только прослушивания сейчас видимых треков (скрытые не видны и не разрывают серию).
+- **Схлопывание:** подряд идущие прослушивания одного и того же трека (в хронологии пользователя нет прослушиваний других треков между ними, независимо от интервала) показываются одной записью: `id`, `listenedAt`, `secondsPlayed`, `source` — последнего прослушивания серии, `repeatCount` — число прослушиваний в серии (≥ 1). Одинаковые треки, разделённые другим треком, остаются отдельными записями.
+- Порядок: `listenedAt` убыв., затем `id` убыв. `total` — число записей после схлопывания.
+
+### Коды ошибок library
+
+| HTTP | code                       | Когда                                                                           |
+| ---- | -------------------------- | ------------------------------------------------------------------------------- |
+| 400  | `VALIDATION_ERROR`         | не прошла схема (id, тело, пагинация, `ids` > 100 и т. д.)                      |
+| 403  | `FORBIDDEN`                | запись в чужой публичный плейлист                                               |
+| 404  | `NOT_FOUND`                | цель невидима или не существует; чужой приватный плейлист; нет записи `entryId` |
+| 409  | `PLAYLIST_LIMIT`           | уже 200 плейлистов                                                              |
+| 409  | `PLAYLIST_TRACK_LIMIT`     | в плейлисте уже 1000 записей                                                    |
+| 409  | `PLAYLIST_CHANGED`         | набор `entryIds` не совпал с составом плейлиста                                 |
+| 409  | `CANNOT_SAVE_OWN_PLAYLIST` | попытка сохранить свой плейлист в коллекцию                                     |

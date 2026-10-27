@@ -9,7 +9,7 @@ export const LISTEN_DEDUP_WINDOW_SEC = 30;
 /** Верхняя граница secondsPlayed (сутки) - защита от мусора. */
 export const LISTEN_MAX_SECONDS = 86_400;
 
-/** Контексты запуска прослушивания (listens.source; CHECK - миграция 20261027000002-listen-sources). */
+/** Контексты запуска прослушивания (listens.source; CHECK - миграция 20261028000001-listen-sources-collection-history). */
 export const LISTEN_SOURCES = [
   'wave',
   'playlist',
@@ -18,6 +18,8 @@ export const LISTEN_SOURCES = [
   'genre',
   'search',
   'home',
+  'collection',
+  'history',
 ] as const;
 export type ListenSourceDto = (typeof LISTEN_SOURCES)[number];
 

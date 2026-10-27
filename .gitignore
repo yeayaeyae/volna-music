@@ -22,3 +22,6 @@ apps/api/.pgdata/
 
 # локальное хранилище медиа (STORAGE_DRIVER=local)
 apps/api/.media/
+
+# дампы БД (infra/scripts/backup-db.sh)
+backups/

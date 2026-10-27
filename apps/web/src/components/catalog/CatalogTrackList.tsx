@@ -1,5 +1,7 @@
 import type { TrackDto } from '@volna/shared';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { useLikeStates } from '../../library/likes';
 import { artistLine } from '../../catalog/playerTrack';
 import { playCatalogTracks } from '../../catalog/playback';
 import { selectCurrentTrack, usePlayerStore } from '../../player/playerStore';
@@ -15,13 +17,29 @@ interface Props {
   /** Не показывать альбом (страница самого альбома). */
   hideAlbum?: boolean;
   label?: string;
+  /** Ключи строк, если один трек может встретиться дважды (история, записи плейлиста). По умолчанию id трека. */
+  keys?: readonly (string | number)[];
+  /** Кнопки справа в строке (удалить из плейлиста, переместить). */
+  renderActions?: (track: TrackDto, index: number) => ReactNode;
+  rowClassName?: string;
 }
 
 /** Список треков каталога: клик по текущему треку ставит паузу/продолжает, по другому — запускает очередь из списка. */
-export function CatalogTrackList({ tracks, context, numbered, hideAlbum, label }: Props) {
+export function CatalogTrackList({
+  tracks,
+  context,
+  numbered,
+  hideAlbum,
+  label,
+  keys,
+  renderActions,
+  rowClassName,
+}: Props) {
   const currentId = usePlayerStore((s) => selectCurrentTrack(s)?.id);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const toggle = usePlayerStore((s) => s.toggle);
+  // сердечки всего списка — одним запросом check
+  useLikeStates(tracks.map((t) => t.id));
 
   return (
     <ul className="track-list" aria-label={label}>
@@ -33,7 +51,7 @@ export function CatalogTrackList({ tracks, context, numbered, hideAlbum, label }
           ) : undefined;
         return (
           <TrackRow
-            key={t.id}
+            key={keys?.[i] ?? t.id}
             title={t.title}
             artistText={artistLine(t)}
             subtitle={<ArtistLinks artists={t.artists} />}
@@ -42,6 +60,9 @@ export function CatalogTrackList({ tracks, context, numbered, hideAlbum, label }
             durationSec={t.durationSec}
             coverUrl={t.coverUrl ?? undefined}
             number={numbered ? (t.trackNumber ?? i + 1) : undefined}
+            trackId={t.id}
+            className={rowClassName}
+            actions={renderActions?.(t, i)}
             isCurrent={isCurrent}
             isPlaying={isPlaying}
             onPlay={() => (isCurrent ? toggle() : playCatalogTracks(tracks, i, context))}

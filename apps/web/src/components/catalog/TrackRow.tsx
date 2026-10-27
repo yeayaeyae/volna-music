@@ -1,6 +1,8 @@
 import { Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { formatTime } from '../../lib/format';
+import { AddToPlaylistButton } from '../library/AddToPlaylistButton';
+import { LikeButton } from '../library/LikeButton';
 import { Cover } from '../player/parts';
 import { NowPlayingBars } from './NowPlayingBars';
 
@@ -21,6 +23,10 @@ export interface TrackRowProps {
   isCurrent: boolean;
   isPlaying: boolean;
   onPlay: () => void;
+  /** id трека каталога: показывает сердечко и «Добавить в плейлист» (у локальных файлов нет). */
+  trackId?: number | undefined;
+  /** Дополнительный класс строки. */
+  className?: string | undefined;
   /** Дополнительные кнопки справа (например, «Удалить»). */
   actions?: ReactNode;
 }
@@ -42,11 +48,15 @@ export function TrackRow({
   isCurrent,
   isPlaying,
   onPlay,
+  trackId,
+  className,
   actions,
 }: TrackRowProps) {
   const action = isCurrent && isPlaying ? 'Пауза' : 'Воспроизвести';
   return (
-    <li className={`track-row${isCurrent ? ' track-row--current' : ''}`}>
+    <li
+      className={`track-row${isCurrent ? ' track-row--current' : ''}${className ? ` ${className}` : ''}`}
+    >
       <button
         type="button"
         className="track-row__main"
@@ -82,7 +92,17 @@ export function TrackRow({
       </span>
       <span className="track-row__album">{album}</span>
       <span className="track-row__dur">{formatTime(durationSec)}</span>
-      {actions && <span className="track-row__actions">{actions}</span>}
+      {(trackId !== undefined || actions) && (
+        <span className="track-row__actions">
+          {trackId !== undefined && (
+            <>
+              <LikeButton trackId={trackId} title={title} />
+              <AddToPlaylistButton trackId={trackId} title={title} />
+            </>
+          )}
+          {actions}
+        </span>
+      )}
     </li>
   );
 }

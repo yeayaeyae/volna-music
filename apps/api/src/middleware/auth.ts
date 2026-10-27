@@ -43,3 +43,15 @@ export function requireRole(...roles: UserRole[]): RequestHandler[] {
   };
   return [requireAuth, check];
 }
+
+/**
+ * Токен необязателен: без заголовка Authorization запрос идёт как гостевой (`req.user` не задан),
+ * но если заголовок передан, он обязан быть валидным (как в requireAuth).
+ */
+export const optionalAuth: RequestHandler = async (req, res, next) => {
+  if (req.get('authorization') === undefined) {
+    next();
+    return;
+  }
+  await requireAuth(req, res, next);
+};

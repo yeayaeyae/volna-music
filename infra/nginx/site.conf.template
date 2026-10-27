@@ -1,0 +1,135 @@
+# Шаблон серверных блоков. __DOMAIN__ и __SSL_DIR__ подставляет entrypoint.sh.
+
+# ---------- HTTP: ACME-проверка certbot и редирект на HTTPS ----------
+server {
+  listen 80;
+  listen [::]:80;
+  server_name __DOMAIN__;
+
+  location ^~ /.well-known/acme-challenge/ {
+    root /var/www/certbot;
+    default_type text/plain;
+  }
+
+  # healthcheck контейнера
+  location = /healthz {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  location / {
+    return 301 https://$host$request_uri;
+  }
+}
+
+# ---------- HTTPS ----------
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  http2 on;
+  server_name __DOMAIN__;
+
+  ssl_certificate     __SSL_DIR__/fullchain.pem;
+  ssl_certificate_key __SSL_DIR__/privkey.pem;
+
+  # HSTS (1 год). includeSubDomains/preload не включаем намеренно.
+  # add_header в location сбрасывает заголовки уровня server, поэтому в location они повторены.
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header X-Frame-Options "SAMEORIGIN" always;
+  add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+  root /usr/share/volna/web;
+  index index.html;
+
+  # ----- API -----
+  location /api/ {
+    set $api_upstream http://api:4000;
+    proxy_pass $api_upstream;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    # один доверенный прокси (TRUST_PROXY=1): перезаписываем, а не дописываем клиентский заголовок
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_connect_timeout 5s;
+    # запас под загрузку треков до 100 МБ
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+  }
+
+  # ----- стрим собственного файла (драйвер local; при s3 это 302 на /audio/...) -----
+  # без буферизации, Range и If-Range передаются как есть
+  location ~ ^/api/tracks/[^/]+/stream$ {
+    set $api_upstream http://api:4000;
+    proxy_pass $api_upstream;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Range $http_range;
+    proxy_set_header If-Range $http_if_range;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 3600s;
+    gzip off;
+    brotli off;
+  }
+
+  # ----- обложки и прочие /media (отдаёт API) -----
+  location /media/ {
+    set $api_upstream http://api:4000;
+    proxy_pass $api_upstream;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Range $http_range;
+    proxy_set_header If-Range $http_if_range;
+  }
+
+  # ----- presigned-ссылки MinIO на аудио: S3_PUBLIC_ENDPOINT=https://<домен> -----
+  # Путь и Host остаются как при подписи, иначе MinIO отклонит подпись. Только чтение, только бакет audio.
+  location ^~ /audio/ {
+    limit_except GET HEAD { deny all; }
+    set $minio_upstream http://minio:9000;
+    proxy_pass $minio_upstream;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Connection "";
+    proxy_set_header Range $http_range;
+    proxy_set_header If-Range $http_if_range;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 3600s;
+    gzip off;
+    brotli off;
+  }
+
+  # ----- статика фронта -----
+  # хэшированные ассеты Vite: кэш на год
+  location ^~ /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    try_files $uri =404;
+  }
+
+  # точка входа и service worker: всегда перепроверяются, иначе PWA не обновится
+  location ~* ^/(index\.html|sw\.js|registerSW\.js|workbox-[^/]+\.js|manifest\.webmanifest)$ {
+    add_header Cache-Control "no-cache" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    try_files $uri =404;
+  }
+
+  # SPA-фолбэк: неизвестные пути отдают index.html (react-router)
+  location / {
+    add_header Cache-Control "no-cache" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    try_files $uri $uri/ /index.html;
+  }
+}

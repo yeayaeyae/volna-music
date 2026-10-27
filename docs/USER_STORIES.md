@@ -432,7 +432,7 @@
 
 1. **Given** трек проигран ≥ 30 с, **When** фронт шлёт `POST /tracks/:id/listen { secondsPlayed, source }`, **Then** создаётся запись `listens`, `tracks.play_count` увеличивается на 1.
 2. **Given** `secondsPlayed < 30`, **When** запрос, **Then** запись истории создаётся (для волны), но `play_count` не растёт (*умолч.*).
-3. **Given** `source` не из (`wave`, `playlist`, `album`, `artist`, `genre`, `search`, `home`), либо `secondsPlayed` не целое или вне 0…86400, **When** запрос, **Then** 400 `VALIDATION_ERROR` (поле `source` или `secondsPlayed`).
+3. **Given** `source` не из (`wave`, `playlist`, `album`, `artist`, `genre`, `search`, `home`, `collection`, `history`), либо `secondsPlayed` не целое или вне 0…86400, **When** запрос, **Then** 400 `VALIDATION_ERROR` (поле `source` или `secondsPlayed`).
 4. **Given** история из 120 записей, **When** `GET /me/history?page=1&limit=50`, **Then** записи в обратном хронологическом порядке с пагинацией; один и тот же трек подряд отображается один раз (*умолч.*).
 
 ---

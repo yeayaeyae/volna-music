@@ -57,6 +57,8 @@ export async function apiFetch(path: string, init: ApiFetchInit = {}): Promise<R
 export interface ApiResult<T, M = unknown> {
   data: T;
   meta: M | undefined;
+  /** HTTP-статус успешного ответа (например, 201 создано / 200 уже было). */
+  status: number;
 }
 
 /** Запрос + разбор единого формата { data, meta } / { error }. Ошибки — ApiRequestError. */
@@ -74,7 +76,7 @@ export async function apiRequest<T, M = unknown>(
   const body = (await res.json().catch(() => null)) as { data: T; meta?: M } | ApiError | null;
 
   if (res.ok && body && typeof body === 'object' && 'data' in body) {
-    return { data: body.data, meta: body.meta };
+    return { data: body.data, meta: body.meta, status: res.status };
   }
   if (body && typeof body === 'object' && 'error' in body && body.error) {
     throw new ApiRequestError(res.status, body.error.code, body.error.message, {

@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
+import { useLikeStates } from '../library/likes';
 import { selectCurrentTrack, usePlayerStore } from '../player/playerStore';
+import { LikeButton } from './library/LikeButton';
 import { FullPlayer } from './player/FullPlayer';
 import {
   Cover,
@@ -13,6 +15,9 @@ import {
 /** Мини-плеер: всегда виден; по нажатию на трек открывает полноэкранный плеер. */
 export function MiniPlayer() {
   const track = usePlayerStore(selectCurrentTrack);
+  const trackId = track?.remote?.trackId;
+  // сердечко текущего трека может быть не в видимом списке: узнаём его состояние отдельно
+  useLikeStates(trackId !== undefined ? [trackId] : []);
   const progress = usePlayerStore((s) => (s.duration > 0 ? (s.currentTime / s.duration) * 100 : 0));
   const [expanded, setExpanded] = useState(false);
   const close = useCallback(() => setExpanded(false), []);
@@ -40,6 +45,7 @@ export function MiniPlayer() {
 
       <div className="mini-player__center">
         <div className="mini-player__buttons">
+          {trackId !== undefined && <LikeButton trackId={trackId} title={track?.title} />}
           <span className="only-desktop">
             <ShuffleButton />
           </span>

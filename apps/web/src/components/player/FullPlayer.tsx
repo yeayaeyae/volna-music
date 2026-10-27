@@ -2,8 +2,11 @@ import { ChevronDown } from 'lucide-react';
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
+import { useLikeStates } from '../../library/likes';
 import { Linkified } from '../../lib/Linkified';
 import { selectCurrentTrack, usePlayerStore } from '../../player/playerStore';
+import { AddToPlaylistButton } from '../library/AddToPlaylistButton';
+import { LikeButton } from '../library/LikeButton';
 import { useModal } from '../useModal';
 import {
   Cover,
@@ -17,6 +20,9 @@ import {
 /** Полноэкранный плеер (оверлей). Закрывается кнопкой или клавишей Escape. */
 export function FullPlayer({ onClose }: { onClose: () => void }) {
   const track = usePlayerStore(selectCurrentTrack);
+  const trackId = track?.remote?.trackId;
+  // сердечко текущего трека может быть не в видимом списке: узнаём его состояние отдельно
+  useLikeStates(trackId !== undefined ? [trackId] : []);
   const closeRef = useRef<HTMLButtonElement>(null);
   useModal(onClose, closeRef);
 
@@ -68,6 +74,13 @@ export function FullPlayer({ onClose }: { onClose: () => void }) {
           </p>
         )}
       </div>
+
+      {trackId !== undefined && (
+        <div className="full-player__actions">
+          <LikeButton trackId={trackId} title={track?.title} size={24} />
+          <AddToPlaylistButton trackId={trackId} title={track?.title} />
+        </div>
+      )}
 
       <SeekBar />
 

@@ -1,12 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 import { MiniPlayer } from './MiniPlayer';
 import { usePlayerStore } from '../player/playerStore';
 import { usePlayerHotkeys } from '../player/usePlayerHotkeys';
 
 function Harness() {
   usePlayerHotkeys();
-  return <MiniPlayer />;
+  // сердечку и меню плейлиста в плеере нужны кэш запросов и роутер
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <MiniPlayer />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
 }
 
 afterEach(() => {

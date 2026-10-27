@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import * as library from '../controllers/library.controller.js';
 import * as settings from '../controllers/settings.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 
@@ -7,3 +8,16 @@ export const meRouter = Router();
 meRouter.use(requireAuth);
 meRouter.get('/settings', settings.getSettings);
 meRouter.put('/settings', settings.putSettings);
+
+// лайки / подписки / сохранённое: /me/likes/{tracks,albums,artists,playlists}
+for (const kind of library.likeKinds) {
+  const h = library.likeHandlers(kind);
+  meRouter.get(`/likes/${kind}`, h.list);
+  meRouter.post(`/likes/${kind}/check`, h.check);
+  meRouter.put(`/likes/${kind}/:id`, h.put);
+  meRouter.delete(`/likes/${kind}/:id`, h.remove);
+}
+
+meRouter.get('/collection', library.getCollection);
+meRouter.get('/playlists', library.listMyPlaylists);
+meRouter.get('/history', library.getHistory);

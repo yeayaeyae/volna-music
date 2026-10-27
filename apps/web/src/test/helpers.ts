@@ -192,3 +192,53 @@ export function makeArtistDto(id: number, over: Partial<ArtistDto> = {}): Artist
 export function makeGenreDto(id: number, over: Partial<GenreDto> = {}): GenreDto {
   return { id, slug: `genre-${id}`, name: `Жанр ${id}`, trackCount: 7, ...over };
 }
+
+// ---------- фикстуры библиотеки ----------
+import type { HistoryItemDto, PlaylistDetailDto, PlaylistDto } from '@volna/shared';
+
+export function makePlaylistDto(id: number, over: Partial<PlaylistDto> = {}): PlaylistDto {
+  return {
+    id,
+    title: `Плейлист ${id}`,
+    description: null,
+    isPublic: false,
+    coverUrl: null,
+    trackCount: 0,
+    owner: { id: testUser.id, username: 'anna', displayName: 'Аня', avatarUrl: null },
+    createdAt: '2026-10-27T10:00:00.000Z',
+    updatedAt: '2026-10-27T10:00:00.000Z',
+    ...over,
+  };
+}
+
+/** Плейлист с записями: entryId = 300 + порядковый номер, треки с переданными id. */
+export function makePlaylistDetail(
+  id: number,
+  trackIds: number[],
+  over: Partial<PlaylistDto> = {},
+): PlaylistDetailDto {
+  return {
+    ...makePlaylistDto(id, { trackCount: trackIds.length, ...over }),
+    tracks: trackIds.map((trackId, i) => ({
+      id: 301 + i,
+      addedAt: '2026-10-27T10:00:00.000Z',
+      track: makeTrackDto(trackId),
+    })),
+  };
+}
+
+export function makeHistoryItem(
+  id: number,
+  trackId: number,
+  over: Partial<HistoryItemDto> = {},
+): HistoryItemDto {
+  return {
+    id,
+    track: makeTrackDto(trackId),
+    listenedAt: '2026-10-27T10:00:00.000Z',
+    secondsPlayed: 100,
+    source: 'home',
+    repeatCount: 1,
+    ...over,
+  };
+}

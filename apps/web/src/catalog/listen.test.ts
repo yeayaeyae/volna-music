@@ -13,8 +13,8 @@ describe('toListenSource', () => {
     }
   });
 
-  it('каждое из 7 значений LISTEN_SOURCES уходит как есть', () => {
-    expect(LISTEN_SOURCES).toHaveLength(7);
+  it('каждое из 9 значений LISTEN_SOURCES уходит как есть', () => {
+    expect(LISTEN_SOURCES).toHaveLength(9);
     for (const c of LISTEN_SOURCES) {
       expect(toListenSource(c)).toBe(c);
     }

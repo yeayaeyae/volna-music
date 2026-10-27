@@ -9,6 +9,7 @@ import { HomePage } from './pages/HomePage';
 import { LocalPage } from './pages/LocalPage';
 import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { PlaylistPage } from './pages/PlaylistPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -24,6 +25,7 @@ export function App() {
         <Route path="artist/:slug" element={<ArtistPage />} />
         <Route path="album/:id" element={<AlbumPage />} />
         <Route path="genre/:slug" element={<GenrePage />} />
+        <Route path="playlist/:id" element={<PlaylistPage />} />
         <Route path="status" element={<StatusPage />} />
         <Route path="collection" element={<CollectionPage />} />
         <Route path="local" element={<LocalPage />} />

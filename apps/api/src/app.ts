@@ -17,6 +17,7 @@ import { createCatalogRouter } from './routes/catalog.js';
 import { healthRouter } from './routes/health.js';
 import { meRouter } from './routes/me.js';
 import { createMediaRouter } from './routes/media.js';
+import { createPlaylistsRouter } from './routes/playlists.js';
 import { createStreamRouter } from './routes/stream.js';
 
 export interface AppOptions {
@@ -78,6 +79,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/health', healthRouter);
   app.use('/api/auth', createAuthRouter());
   app.use('/api/me', meRouter);
+  app.use('/api/playlists', createPlaylistsRouter());
   app.use('/api/tracks', createStreamRouter());
   app.use('/api', createCatalogRouter());
   app.use('/media', createMediaRouter());

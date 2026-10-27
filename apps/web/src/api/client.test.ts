@@ -199,6 +199,7 @@ describe('apiRequest и ошибки', () => {
     await expect(apiRequest('/x', { auth: false })).resolves.toEqual({
       data: { a: 1 },
       meta: { total: 5 },
+      status: 200,
     });
   });
 

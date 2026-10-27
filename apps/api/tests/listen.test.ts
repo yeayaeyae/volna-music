@@ -59,14 +59,14 @@ describe('POST /api/tracks/:id/listen', () => {
     expect(await listensOf(track.id)).toBe(1);
   });
 
-  it('0 секунд допустимо, источники wave/playlist/album/artist/genre/search/home принимаются', async () => {
-    for (const source of ['wave', 'playlist', 'album', 'artist', 'genre', 'search', 'home']) {
+  it('0 секунд допустимо, источники wave/playlist/album/artist/genre/search/home/collection/history принимаются', async () => {
+    for (const source of ['wave', 'playlist', 'album', 'artist', 'genre', 'search', 'home', 'collection', 'history']) {
       const track = await createTrack();
       expect((await listen(track.id, { secondsPlayed: 0, source })).status).toBe(200);
     }
   });
 
-  it.each(['artist', 'genre', 'home'] as const)(
+  it.each(['artist', 'genre', 'home', 'collection', 'history'] as const)(
     'источник %s принимается и сохраняется как есть',
     async (source) => {
       const track = await createTrack();

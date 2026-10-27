@@ -4,7 +4,7 @@ export type RepeatMode = 'off' | 'all' | 'one';
  * Откуда запущено воспроизведение. Уходит в `POST /tracks/:id/listen` как `source`
  * (если сервер знает такое значение; см. catalog/listenSource.ts).
  */
-export type PlayContext = 'wave' | 'playlist' | 'album' | 'search' | 'artist' | 'genre' | 'home';
+export type PlayContext = 'wave' | 'playlist' | 'album' | 'search' | 'artist' | 'genre' | 'home' | 'collection' | 'history';
 
 /** Сведения о треке каталога (source: 'remote'). */
 export interface RemoteTrackInfo {

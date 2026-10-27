@@ -51,7 +51,7 @@ export const passwordSchema = requiredString('пароль')
  * Комбинирующие знаки сами ничего не рисуют, нужен хотя бы один базовый символ:
  * «❤️» (❤ + U+FE0F) и «ábc» проходят, одиночные U+FE0F / U+034F - нет.
  */
-const VISIBLE_CHAR = new RegExp(
+export const VISIBLE_CHAR = new RegExp(
   '[^\\p{Z}\\p{C}\\p{M}\u200B-\u200D\u2060\uFEFF\u2800\u115F\u1160\u3164\uFFA0]',
   'u',
 );

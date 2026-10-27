@@ -119,7 +119,7 @@ describe('порог и границы secondsPlayed', () => {
     expect(row!.listenedAt.getFullYear()).toBeGreaterThan(2000);
   });
 
-  it.each(['wave', 'playlist', 'album', 'artist', 'genre', 'search', 'home'])(
+  it.each(['wave', 'playlist', 'album', 'artist', 'genre', 'search', 'home', 'collection', 'history'])(
     'источник %s: 200 и сохраняется в БД как есть (CHECK принимает)',
     async (source) => {
       const t = await createTrack();
@@ -228,10 +228,10 @@ describe('анти-накрутка и гонки', () => {
 
   it('50 параллельных запросов от одного пользователя и разных источников: одна запись, +1', async () => {
     const t = await createTrack();
-    const sources = ['wave', 'album', 'artist', 'genre', 'search', 'home', 'playlist'];
+    const sources = ['wave', 'album', 'artist', 'genre', 'search', 'home', 'playlist', 'collection', 'history'];
     const results = await Promise.all(
       Array.from({ length: 50 }, (_, i) =>
-        post(t.id, { secondsPlayed: 30 + (i % 30), source: sources[i % 7] }),
+        post(t.id, { secondsPlayed: 30 + (i % 30), source: sources[i % sources.length] }),
       ),
     );
     expect(results.every((r) => r.status === 200)).toBe(true);
