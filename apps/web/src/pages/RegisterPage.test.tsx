@@ -1,26 +1,30 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuestOnly } from '../auth/GuestOnly';
 import { useAuthStore } from '../auth/authStore';
-import { authResponse, fail, mockFetch, ok, setGuest } from '../test/helpers';
+import { authResponse, fail, mockAuthFetch as mockFetch, ok, setGuest } from '../test/helpers';
 import { RegisterPage } from './RegisterPage';
 
 function renderRegister() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={['/register']}>
-      <Routes>
-        <Route
-          path="/register"
-          element={
-            <GuestOnly>
-              <RegisterPage />
-            </GuestOnly>
-          }
-        />
-        <Route path="*" element={<p>Главная страница</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/register']}>
+        <Routes>
+          <Route
+            path="/register"
+            element={
+              <GuestOnly>
+                <RegisterPage />
+              </GuestOnly>
+            }
+          />
+          <Route path="*" element={<p>Главная страница</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

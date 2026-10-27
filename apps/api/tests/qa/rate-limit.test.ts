@@ -242,10 +242,16 @@ describe('QA US-07: лимит частоты', () => {
   it('DEFECT-01: лимит проверяется до разбора тела: 429 приходит даже на слишком большое тело', async () => {
     const app = makeApp({ rateLimit: { authMax: 1 } });
     await loginAttempt(app);
-    const huge = await request(app)
+    // 429 приходит до чтения тела, сервер закрывает соединение: клиент видит 429 либо ECONNRESET/EPIPE (тайминг)
+    const outcome = await request(app)
       .post('/api/auth/login')
       .set('Content-Type', 'application/json')
-      .send(JSON.stringify({ email: 'a@b.ru', password: 'x'.repeat(2 * 1024 * 1024) }));
-    expect(huge.status).toBe(429);
+      .send(JSON.stringify({ email: 'a@b.ru', password: 'x'.repeat(2 * 1024 * 1024) }))
+      .then(
+        (res) => ({ status: res.status }),
+        (err: NodeJS.ErrnoException) => ({ code: err.code }),
+      );
+    if ('status' in outcome) expect(outcome.status).toBe(429);
+    else expect(['ECONNRESET', 'EPIPE']).toContain(outcome.code);
   });
 });

@@ -120,3 +120,75 @@ export function fakeLocks() {
     },
   };
 }
+
+const YANDEX_PROBE = 'GET /api/auth/yandex/url';
+
+/**
+ * mockFetch для страниц входа: страница при открытии один раз проверяет GET /auth/yandex/url.
+ * По умолчанию Яндекс «не настроен» (503), а сама проверка не попадает в `calls`.
+ * Если тест задал маршрут сам, всё записывается как обычно.
+ */
+export function mockAuthFetch(routes: Record<string, Handler>) {
+  const explicit = YANDEX_PROBE in routes;
+  const api = mockFetch({
+    [YANDEX_PROBE]: () => fail(503, 'YANDEX_NOT_CONFIGURED', 'Не настроено'),
+    ...routes,
+  });
+  return {
+    fn: api.fn,
+    count: api.count,
+    get calls() {
+      return explicit
+        ? api.calls
+        : api.calls.filter((c) => `${c.method} ${c.path}` !== YANDEX_PROBE);
+    },
+  };
+}
+
+// ---------- фикстуры каталога ----------
+import type { AlbumDto, ArtistDto, GenreDto, TrackDto } from '@volna/shared';
+
+export function makeTrackDto(id: number, over: Partial<TrackDto> = {}): TrackDto {
+  return {
+    id,
+    title: `Трек ${id}`,
+    durationSec: 100 + id,
+    artists: [{ id: 1, name: 'Волна', slug: 'volna', role: 'main' }],
+    album: { id: 4, title: 'Лето', coverUrl: '/media/covers/demo/4.svg' },
+    genres: [{ slug: 'rock', name: 'Рок' }],
+    coverUrl: '/media/covers/demo/4.svg',
+    source: 'local',
+    playCount: 0,
+    streamUrl: `/api/tracks/${id}/stream`,
+    ...over,
+  };
+}
+
+export function makeAlbumDto(id: number, over: Partial<AlbumDto> = {}): AlbumDto {
+  return {
+    id,
+    title: `Альбом ${id}`,
+    coverUrl: null,
+    releaseDate: '2025-06-01',
+    type: 'album',
+    trackCount: 3,
+    artist: { id: 1, name: 'Волна', slug: 'volna' },
+    ...over,
+  };
+}
+
+export function makeArtistDto(id: number, over: Partial<ArtistDto> = {}): ArtistDto {
+  return {
+    id,
+    name: `Артист ${id}`,
+    slug: `artist-${id}`,
+    bio: null,
+    avatarUrl: null,
+    trackCount: 5,
+    ...over,
+  };
+}
+
+export function makeGenreDto(id: number, over: Partial<GenreDto> = {}): GenreDto {
+  return { id, slug: `genre-${id}`, name: `Жанр ${id}`, trackCount: 7, ...over };
+}

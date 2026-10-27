@@ -29,6 +29,8 @@ export class Track extends Model<InferAttributes<Track>, InferCreationAttributes
   declare trackNumber: number | null;
   declare audioKey: string | null;
   declare originalKey: string | null;
+  /** внешний URL аудио (Jamendo без копирования); при наличии audioKey приоритет у файла */
+  declare audioUrl: CreationOptional<string | null>;
   declare status: CreationOptional<TrackStatus>;
   declare rejectReason: string | null;
   declare source: CreationOptional<ContentSource>;
@@ -63,6 +65,7 @@ Track.init(
     trackNumber: { type: DataTypes.SMALLINT, allowNull: true },
     audioKey: { type: DataTypes.STRING(500), allowNull: true },
     originalKey: { type: DataTypes.STRING(500), allowNull: true },
+    audioUrl: { type: DataTypes.STRING(1000), allowNull: true },
     status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'processing' },
     rejectReason: { type: DataTypes.TEXT, allowNull: true },
     source: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'local' },

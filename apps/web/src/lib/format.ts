@@ -24,3 +24,28 @@ export function isQuotaError(e: unknown): boolean {
   const err = e as { name?: string; code?: number };
   return err.name === 'QuotaExceededError' || err.code === 22;
 }
+
+/** Русское склонение: plural(1, ['подписчик', 'подписчика', 'подписчиков']) → 'подписчик'. */
+export function pluralForm(n: number, forms: readonly [string, string, string]): string {
+  const abs = Math.abs(Math.trunc(n));
+  const mod100 = abs % 100;
+  const mod10 = abs % 10;
+  if (mod100 >= 11 && mod100 <= 14) return forms[2];
+  if (mod10 === 1) return forms[0];
+  if (mod10 >= 2 && mod10 <= 4) return forms[1];
+  return forms[2];
+}
+
+/** «5 треков», «1 подписчик». */
+export function countLabel(n: number, forms: readonly [string, string, string]): string {
+  return `${n} ${pluralForm(n, forms)}`;
+}
+
+/** Суммарная длительность списка: «42 мин» или «1 ч 5 мин». */
+export function formatTotalDuration(totalSec: number): string {
+  const minutes = Math.max(1, Math.round(totalSec / 60));
+  if (minutes < 60) return `${minutes} мин`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? `${h} ч` : `${h} ч ${m} мин`;
+}

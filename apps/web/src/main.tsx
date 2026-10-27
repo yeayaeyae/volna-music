@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router';
 import { App } from './App';
 import { initAuth } from './auth/session';
 import { queryClient } from './queryClient';
+import { startListenReporter } from './player/listenReporter';
 import { initSettings } from './settings/settingsStore';
 import { initSettingsSync } from './settings/sync';
 import './styles.css';
@@ -15,6 +16,8 @@ initSettings();
 initSettingsSync();
 // тихий refresh по httpOnly-cookie: успех — пользователь вошёл, 401 — гость
 initAuth();
+// отчёт о прослушивании каталога: после 30 с проигрывания — POST /tracks/:id/listen
+startListenReporter();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

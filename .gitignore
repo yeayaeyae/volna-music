@@ -19,3 +19,6 @@ infra/data/
 
 # локальные данные embedded PostgreSQL (npm run db:local)
 apps/api/.pgdata/
+
+# локальное хранилище медиа (STORAGE_DRIVER=local)
+apps/api/.media/

@@ -1,13 +1,18 @@
 import { Route, Routes } from 'react-router';
 import { GuestOnly } from './auth/GuestOnly';
 import { Layout } from './components/Layout';
+import { AlbumPage } from './pages/AlbumPage';
+import { ArtistPage } from './pages/ArtistPage';
 import { CollectionPage } from './pages/CollectionPage';
+import { GenrePage } from './pages/GenrePage';
 import { HomePage } from './pages/HomePage';
 import { LocalPage } from './pages/LocalPage';
 import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { StatusPage } from './pages/StatusPage';
 import { YandexCallbackPage } from './pages/YandexCallbackPage';
 
 export function App() {
@@ -15,7 +20,11 @@ export function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
-        <Route path="search" element={<PlaceholderPage title="Поиск" />} />
+        <Route path="search" element={<SearchPage />} />
+        <Route path="artist/:slug" element={<ArtistPage />} />
+        <Route path="album/:id" element={<AlbumPage />} />
+        <Route path="genre/:slug" element={<GenrePage />} />
+        <Route path="status" element={<StatusPage />} />
         <Route path="collection" element={<CollectionPage />} />
         <Route path="local" element={<LocalPage />} />
         <Route path="settings" element={<SettingsPage />} />

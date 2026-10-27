@@ -6,7 +6,10 @@ vi.mock('../src/db/sequelize.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/db/sequelize.js')>()),
   checkDb: checks.db,
 }));
-vi.mock('../src/storage/s3.js', () => ({ checkStorage: checks.storage }));
+vi.mock('../src/media/storage.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/media/storage.js')>()),
+  checkStorage: checks.storage,
+}));
 
 const { createApp } = await import('../src/app.js');
 

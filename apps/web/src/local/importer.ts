@@ -2,9 +2,9 @@ import { isQuotaError } from '../lib/format';
 import { removeAudio, saveAudio } from './audioStorage';
 import { deleteTrackRecord, putTrackRecord, type LocalTrackRecord } from './db';
 import { computeFingerprint, isDuplicate } from './dedupe';
-import { checkAudioFile, mimeForFile, resolveExtension } from './formats';
+import { checkAudioFile, mimeForExtension, resolveExtension } from './formats';
 import { readTrackInfo } from './metadata';
-import { verifyAudio } from './verify';
+import { extensionFor, sniffContainer, verifyAudio } from './verify';
 
 export interface ImportReport {
   added: number;
@@ -66,12 +66,23 @@ export async function importFiles(files: File[], hooks: ImportHooks): Promise<Im
       continue;
     }
 
+    // расширение и MIME подделать легко (или перепутать), а music-metadata на мусоре не всегда бросает ошибку:
+    // формат определяем по содержимому, затем сверяем длительность / пробное декодирование (F-07)
     let info;
+    let ext: string;
     try {
-      info = await readTrackInfo(file);
-      // расширение и MIME подделать легко, а music-metadata на мусоре не всегда бросает ошибку:
-      // проверяем сигнатуру контейнера, длительность и (при сомнении) пробное декодирование
-      const verdict = await verifyAudio(file, info.durationSec);
+      const container = await sniffContainer(file);
+      if (!container) throw new Error('unknown container');
+      ext = extensionFor(resolveExtension(file) as string, container);
+      // подсказка парсеру метаданных — по фактическому формату, а не по имени файла
+      const hinted =
+        ext === resolveExtension(file)
+          ? file
+          : new File([file], `${file.name.replace(/\.[^.]*$/, '')}.${ext}`, {
+              type: mimeForExtension(ext),
+            });
+      info = await readTrackInfo(hinted);
+      const verdict = await verifyAudio(file, info.durationSec, container);
       if (!verdict.ok) throw new Error('not decodable audio');
       info = { ...info, durationSec: verdict.durationSec ?? info.durationSec };
     } catch {
@@ -80,13 +91,12 @@ export async function importFiles(files: File[], hooks: ImportHooks): Promise<Im
     }
 
     const id = newId();
-    const ext = resolveExtension(file) as string;
     const record: LocalTrackRecord = {
       id,
       fingerprint,
       fileName: file.name,
       ext,
-      mime: mimeForFile(file),
+      mime: mimeForExtension(ext),
       size: file.size,
       title: info.title,
       artist: info.artist,

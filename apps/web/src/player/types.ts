@@ -1,8 +1,25 @@
 export type RepeatMode = 'off' | 'all' | 'one';
 
 /**
+ * Откуда запущено воспроизведение. Уходит в `POST /tracks/:id/listen` как `source`
+ * (если сервер знает такое значение; см. catalog/listenSource.ts).
+ */
+export type PlayContext = 'wave' | 'playlist' | 'album' | 'search' | 'artist' | 'genre' | 'home';
+
+/** Сведения о треке каталога (source: 'remote'). */
+export interface RemoteTrackInfo {
+  /** id трека на сервере */
+  trackId: number;
+  context: PlayContext;
+  artistSlug?: string;
+  albumId?: number;
+  license?: string;
+  attribution?: string;
+}
+
+/**
  * Универсальный трек плеера. Источник звука получаем лениво через getSrc:
- * для локальных файлов это object URL, позже для серверных — presigned URL.
+ * для локальных файлов это object URL, для треков каталога — короткоживущая ссылка на поток.
  */
 export interface PlayerTrack {
   id: string;
@@ -13,4 +30,10 @@ export interface PlayerTrack {
   coverUrl?: string;
   source: 'local' | 'remote';
   getSrc: () => Promise<string>;
+  /** Только для remote. */
+  remote?: RemoteTrackInfo;
+  /** Ссылка из getSrc ещё действительна (нет — перед play перезапрашиваем). Без метода считается вечной. */
+  isSrcFresh?: () => boolean;
+  /** Забыть закэшированную ссылку (после ошибки загрузки). */
+  invalidateSrc?: () => void;
 }

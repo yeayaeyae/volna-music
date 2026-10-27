@@ -1,6 +1,8 @@
 import { ChevronDown } from 'lucide-react';
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router';
+import { Linkified } from '../../lib/Linkified';
 import { selectCurrentTrack, usePlayerStore } from '../../player/playerStore';
 import { useModal } from '../useModal';
 import {
@@ -37,8 +39,34 @@ export function FullPlayer({ onClose }: { onClose: () => void }) {
 
       <div className="full-player__meta">
         <div className="full-player__title">{track?.title ?? 'Ничего не играет'}</div>
-        <div className="muted">{track ? track.artist : 'Выберите трек'}</div>
-        {track?.album && <div className="muted full-player__album">{track.album}</div>}
+        <div className="muted">
+          {track?.remote?.artistSlug ? (
+            <Link to={`/artist/${encodeURIComponent(track.remote.artistSlug)}`} onClick={onClose}>
+              {track.artist}
+            </Link>
+          ) : track ? (
+            track.artist
+          ) : (
+            'Выберите трек'
+          )}
+        </div>
+        {track?.album && (
+          <div className="muted full-player__album">
+            {track.remote?.albumId ? (
+              <Link to={`/album/${track.remote.albumId}`} onClick={onClose}>
+                {track.album}
+              </Link>
+            ) : (
+              track.album
+            )}
+          </div>
+        )}
+        {(track?.remote?.license || track?.remote?.attribution) && (
+          <p className="full-player__license muted">
+            {track.remote.license && <span>Лицензия: {track.remote.license}. </span>}
+            {track.remote.attribution && <Linkified text={track.remote.attribution} />}
+          </p>
+        )}
       </div>
 
       <SeekBar />

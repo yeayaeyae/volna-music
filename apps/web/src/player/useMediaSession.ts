@@ -3,6 +3,23 @@ import { getAudio, selectCurrentTrack, usePlayerStore } from './playerStore';
 
 const SEEK_STEP_SEC = 10;
 
+const MIME_BY_EXT: Record<string, string> = {
+  svg: 'image/svg+xml',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+};
+
+/** Обложка для экрана блокировки: у каталога это `/media/covers/...` (абсолютный адрес надёжнее), иначе значок приложения. */
+export function artworkFor(coverUrl: string | undefined): MediaImage {
+  if (!coverUrl) return { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' };
+  const path = coverUrl.split(/[?#]/)[0] ?? '';
+  const type = MIME_BY_EXT[path.slice(path.lastIndexOf('.') + 1).toLowerCase()];
+  const src = coverUrl.startsWith('/') ? new URL(coverUrl, window.location.origin).href : coverUrl;
+  return { src, sizes: type === 'image/svg+xml' ? 'any' : '512x512', ...(type && { type }) };
+}
+
 /** Подключает Media Session API: метаданные, обложка, системные кнопки и перемотка. */
 export function useMediaSession() {
   const track = usePlayerStore(selectCurrentTrack);
@@ -20,9 +37,7 @@ export function useMediaSession() {
       title: track.title,
       artist: track.artist,
       album: track.album ?? '',
-      artwork: track.coverUrl
-        ? [{ src: track.coverUrl, sizes: '512x512' }]
-        : [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+      artwork: [artworkFor(track.coverUrl)],
     });
   }, [track]);
 

@@ -279,12 +279,27 @@ describe('ошибки и object URL', () => {
     expect(state().isPlaying).toBe(false);
   });
 
-  it('ошибка декодирования в аудио-элементе → следующий трек', async () => {
+  it('ошибка в аудио-элементе → одна попытка восстановить поток каталога, затем следующий трек', async () => {
     state().playQueue(tracks(2), 0);
     await flush();
     mod.getAudio().dispatchEvent(new Event('error'));
     await flush();
+    // ссылка могла истечь: тот же трек запрашивается заново, тоста ещё нет
+    expect(currentId()).toBe('0');
+    expect(toasts.useToastStore.getState().toasts).toHaveLength(0);
+    mod.getAudio().dispatchEvent(new Event('error'));
+    await flush();
     expect(currentId()).toBe('1');
+    expect(toasts.useToastStore.getState().toasts).toHaveLength(1);
+  });
+
+  it('ошибка локального файла → сразу следующий трек (без повторной попытки)', async () => {
+    const local = (id: string) => makeTrack(id, { source: 'local' });
+    state().playQueue([local('a'), local('b')], 0);
+    await flush();
+    mod.getAudio().dispatchEvent(new Event('error'));
+    await flush();
+    expect(currentId()).toBe('b');
     expect(toasts.useToastStore.getState().toasts).toHaveLength(1);
   });
 

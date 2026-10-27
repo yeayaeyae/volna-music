@@ -54,12 +54,24 @@ test.describe('главная', () => {
     await expect(page).toHaveURL(/\/local$/);
   });
 
-  test('состояние сервиса: API и база отображаются, недоступное хранилище не маскируется под «API недоступен»', async ({
+  test('страница /status: API и база отображаются, недоступное хранилище не маскируется под «API недоступен»', async ({
+    page,
+  }) => {
+    await page.goto('/status');
+    await expect(page.getByText('База данных')).toBeVisible();
+    await expect(page.getByText('API недоступен')).toHaveCount(0);
+  });
+
+  test('на главной нет блока состояния сервиса, а в подвале есть ссылка на /status', async ({
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByText('База данных')).toBeVisible();
-    await expect(page.getByText('API недоступен')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Состояние сервиса' })).toHaveCount(0);
+    const link = page.locator('.site-footer__status');
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(/\/status$/);
+    await expect(page.getByRole('heading', { name: 'Состояние сервиса' })).toBeVisible();
   });
 
   test('если API действительно недоступен, главная сообщает об этом, а остальное приложение работает', async ({
@@ -70,7 +82,10 @@ test.describe('главная', () => {
       (route) => route.abort('failed'),
     );
     await page.goto('/');
-    await expect(page.getByText(/API недоступен/)).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Не удалось загрузить главную', {
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('button', { name: /Повторить/ })).toBeVisible();
     // гость: приложение остаётся рабочим, локальные файлы и оформление доступны без сервера
     await page
       .getByRole('navigation', { name: 'Основная навигация' })

@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
+import { redactUrl } from './media/redact.js';
 import { settingsBodyParser } from './middleware/body.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import {
@@ -12,8 +13,11 @@ import {
   type RateLimitConfig,
 } from './middleware/rate-limit.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createCatalogRouter } from './routes/catalog.js';
 import { healthRouter } from './routes/health.js';
 import { meRouter } from './routes/me.js';
+import { createMediaRouter } from './routes/media.js';
+import { createStreamRouter } from './routes/stream.js';
 
 export interface AppOptions {
   /** переопределение лимитов частоты (в тестах); по умолчанию - из env */
@@ -35,7 +39,21 @@ export function createApp(options: AppOptions = {}) {
       enabled: env.NODE_ENV !== 'test',
       autoLogging: { ignore: (req) => req.url === '/api/health' },
       // токены и cookie не попадают в логи
-      redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+      // Location редиректа стрима - это presigned URL целиком, его в логах быть не должно
+      redact: [
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'res.headers["set-cookie"]',
+        'res.headers.location',
+      ],
+      // токен стрима (?token=) в URL запроса не пишем в лог
+      serializers: {
+        req: (req: { url?: string; query?: unknown }) => ({
+          ...req,
+          url: redactUrl(req.url),
+          query: undefined,
+        }),
+      },
     }),
   );
   app.use(helmet());
@@ -60,6 +78,9 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/health', healthRouter);
   app.use('/api/auth', createAuthRouter());
   app.use('/api/me', meRouter);
+  app.use('/api/tracks', createStreamRouter());
+  app.use('/api', createCatalogRouter());
+  app.use('/media', createMediaRouter());
 
   app.use(notFound);
   app.use(errorHandler);

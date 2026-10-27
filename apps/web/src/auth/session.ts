@@ -7,7 +7,7 @@ import type {
 } from '@volna/shared';
 import { apiRequest } from '../api/client';
 import { errorMessage } from '../api/errors';
-import { usePlayerStore } from '../player/playerStore';
+import { selectCurrentTrack, usePlayerStore } from '../player/playerStore';
 import { queryClient } from '../queryClient';
 import { flushSettingsSave } from '../settings/sync';
 import { pushToast } from '../toast/toastStore';
@@ -16,6 +16,19 @@ import { broadcastAuth, listenAuth } from './channel';
 import { dropSession, refreshSession } from './refresh';
 
 let started = false;
+
+/**
+ * Выход в другой вкладке: защищённый поток каталога больше не наш. Если играет трек каталога — пауза,
+ * затем все треки каталога убираются из очереди (ссылки на поток привязаны к сессии). Локальные файлы
+ * гостю доступны, их очередь и воспроизведение не трогаем.
+ */
+export function stopRemotePlayback(): void {
+  const player = usePlayerStore.getState();
+  const remoteIds = player.queue.filter((t) => t.source === 'remote').map((t) => t.id);
+  if (remoteIds.length === 0) return;
+  if (selectCurrentTrack(player)?.source === 'remote') player.pause();
+  player.removeFromQueue(remoteIds);
+}
 
 /**
  * Вызывается один раз при старте приложения: слушает другие вкладки и тихо пробует refresh.
@@ -30,6 +43,7 @@ export function initAuth(): void {
     if (message.type === 'session') {
       store.setSession(message.auth);
     } else if (store.status !== 'guest') {
+      stopRemotePlayback();
       store.clear();
       queryClient.clear();
     }

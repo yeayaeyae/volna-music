@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { QueryTypes, UniqueConstraintError } from 'sequelize';
 import {
@@ -15,7 +16,7 @@ import {
   sequelize,
 } from '../src/models/index.js';
 import { truncateAll } from './setup/helpers.js';
-import { migrateDown, migrateUp } from './setup/migrator.js';
+import { migrateDown, migrateUp, migrationsDir } from './setup/migrator.js';
 
 async function makeUser(username = 'alice', email: string | null = `${username}@example.com`) {
   return User.create({
@@ -347,9 +348,11 @@ describe('миграции', () => {
   it('откатываются полностью (down) и применяются заново', async () => {
     await sequelize.close();
     const url = process.env.DATABASE_URL!;
+    const expected = readdirSync(migrationsDir).filter((f) => f.endsWith('.cjs')).length;
     const reverted = await migrateDown(url);
-    expect(reverted).toHaveLength(4);
+    // схему возвращаем в любом случае, чтобы упавшая проверка не ломала остальные файлы тестов
     const applied = await migrateUp(url);
-    expect(applied).toHaveLength(4);
+    expect(reverted).toHaveLength(expected);
+    expect(applied).toHaveLength(expected);
   });
 });

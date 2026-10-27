@@ -1,31 +1,42 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, type InitialEntry } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuestOnly } from '../auth/GuestOnly';
 import { useAuthStore } from '../auth/authStore';
-import { fail, mockFetch, ok, authResponse, setAuthed, setGuest } from '../test/helpers';
+import {
+  fail,
+  mockAuthFetch as mockFetch,
+  ok,
+  authResponse,
+  setAuthed,
+  setGuest,
+} from '../test/helpers';
 import { LoginPage } from './LoginPage';
 
 vi.mock('../lib/navigate', () => ({ navigateExternal: vi.fn() }));
 import { navigateExternal } from '../lib/navigate';
 
 function renderLogin(entry: InitialEntry = '/login') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={[entry]}>
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            <GuestOnly>
-              <LoginPage />
-            </GuestOnly>
-          }
-        />
-        <Route path="/register" element={<p>Страница регистрации</p>} />
-        <Route path="*" element={<p>Другая страница</p>} />
-        <Route path="/collection" element={<p>Страница коллекции</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route
+            path="/login"
+            element={
+              <GuestOnly>
+                <LoginPage />
+              </GuestOnly>
+            }
+          />
+          <Route path="/register" element={<p>Страница регистрации</p>} />
+          <Route path="*" element={<p>Другая страница</p>} />
+          <Route path="/collection" element={<p>Страница коллекции</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -162,39 +173,64 @@ describe('LoginPage', () => {
   });
 });
 
-describe('YandexButton на странице входа', () => {
-  it('запрашивает url, запоминает страницу возврата и уходит на Яндекс', async () => {
-    const url = 'https://oauth.yandex.ru/authorize?response_type=code&state=abc';
-    const api = mockFetch({ 'GET /api/auth/yandex/url': () => ok({ url }) });
+describe('Яндекс ID на странице входа', () => {
+  const yandexUrl = 'https://oauth.yandex.ru/authorize?response_type=code&state=abc';
+
+  it('кнопка видна, если вход через Яндекс настроен; нажатие запрашивает url, запоминает страницу и уходит', async () => {
+    const api = mockFetch({ 'GET /api/auth/yandex/url': () => ok({ url: yandexUrl }) });
     renderLogin({ pathname: '/login', state: { from: '/collection' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Войти с Яндекс ID' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Войти с Яндекс ID' }));
 
-    await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith(url));
-    expect(api.calls[0]?.headers.get('Authorization')).toBeNull();
+    await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith(yandexUrl));
+    expect(api.calls.at(-1)?.headers.get('Authorization')).toBeNull();
     expect(sessionStorage.getItem('volna:return-to')).toBe('/collection');
   });
 
-  it('503 YANDEX_NOT_CONFIGURED: кнопка сообщает, что вход недоступен', async () => {
+  it('503 YANDEX_NOT_CONFIGURED при открытии страницы: кнопки и разделителя «или» нет вовсе', async () => {
+    const api = mockFetch({}); // по умолчанию Яндекс не настроен
+    renderLogin();
+    expect(screen.getByRole('button', { name: 'Войти' })).toBeInTheDocument();
+    // проверка выполняется один раз за открытие, после неё ничего не появляется
+    await waitFor(() => expect(api.fn).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('button', { name: /Яндекс/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('или')).not.toBeInTheDocument();
+    expect(screen.queryByText(/пока недоступен/)).not.toBeInTheDocument();
+  });
+
+  it('проверка доступности кэшируется: второе открытие страницы не повторяет запрос', async () => {
+    const api = mockFetch({ 'GET /api/auth/yandex/url': () => ok({ url: yandexUrl }) });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = (
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/login']}>
+          <LoginPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const first = render(tree);
+    await screen.findByRole('button', { name: 'Войти с Яндекс ID' });
+    first.unmount();
+    render(tree);
+    await screen.findByRole('button', { name: 'Войти с Яндекс ID' });
+    expect(api.calls.filter((c) => c.path === '/api/auth/yandex/url')).toHaveLength(1);
+  });
+
+  it('сеть недоступна при проверке: кнопку оставляем (причина будет видна при нажатии)', async () => {
     mockFetch({
-      'GET /api/auth/yandex/url': () => fail(503, 'YANDEX_NOT_CONFIGURED', 'Не настроено'),
+      'GET /api/auth/yandex/url': () => {
+        throw new TypeError('Failed to fetch');
+      },
     });
     renderLogin();
-    fireEvent.click(screen.getByRole('button', { name: 'Войти с Яндекс ID' }));
-
-    const button = await screen.findByRole('button', {
-      name: 'Вход через Яндекс пока недоступен',
-    });
-    expect(button).toBeDisabled();
-    expect(navigateExternal).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Войти с Яндекс ID' })).toBeInTheDocument();
   });
 
   it('небезопасный адрес не открывается', async () => {
-    mockFetch({
-      'GET /api/auth/yandex/url': () => ok({ url: 'javascript:alert(1)' }),
-    });
+    mockFetch({ 'GET /api/auth/yandex/url': () => ok({ url: 'javascript:alert(1)' }) });
     renderLogin();
-    fireEvent.click(screen.getByRole('button', { name: 'Войти с Яндекс ID' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Войти с Яндекс ID' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(navigateExternal).not.toHaveBeenCalled();
   });

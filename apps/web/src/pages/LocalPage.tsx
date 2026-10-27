@@ -3,7 +3,6 @@ import {
   ArrowUpAZ,
   FolderPlus,
   HardDrive,
-  Pause,
   Play,
   Plus,
   Search,
@@ -13,8 +12,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Cover } from '../components/player/parts';
-import { formatBytes, formatTime } from '../lib/format';
+import { TrackRow } from '../components/catalog/TrackRow';
+import { formatBytes } from '../lib/format';
 import {
   audioFilesFromInput,
   filesFromDrop,
@@ -34,6 +33,7 @@ import {
 import { toPlayerTrack, useLocalLibrary } from '../local/localLibraryStore';
 import { selectCurrentTrack, usePlayerStore } from '../player/playerStore';
 import { pushToast } from '../toast/toastStore';
+import { usePageTitle } from '../lib/usePageTitle';
 
 const SORT_LABELS: Record<SortKey, string> = {
   addedAt: 'Дата добавления',
@@ -46,6 +46,7 @@ const SORT_LABELS: Record<SortKey, string> = {
 type Pending = { kind: 'one'; id: string; title: string } | { kind: 'all' } | null;
 
 export function LocalPage() {
+  usePageTitle('Мои файлы');
   const status = useLocalLibrary((s) => s.status);
   const tracks = useLocalLibrary((s) => s.tracks);
   const coverUrls = useLocalLibrary((s) => s.coverUrls);
@@ -363,45 +364,29 @@ export function LocalPage() {
               {visible.map((t, i) => {
                 const isCurrent = `local:${t.id}` === currentId;
                 return (
-                  <li key={t.id} className={`track-row${isCurrent ? ' track-row--current' : ''}`}>
-                    <button
-                      type="button"
-                      className="track-row__main"
-                      aria-current={isCurrent ? 'true' : undefined}
-                      onClick={() => playAt(i)}
-                    >
-                      {/* доступное имя собирается из содержимого: оно начинается с действия и содержит весь
-                          видимый текст (WCAG 2.5.3 «Label in Name») */}
-                      <span className="visually-hidden">
-                        {isCurrent && isPlaying ? 'Пауза' : 'Воспроизвести'}:{' '}
-                      </span>
-                      <span className="track-row__cover">
-                        <Cover url={coverUrls[t.id]} className="cover--sm" />
-                        {isCurrent && (
-                          <span className="track-row__state" aria-hidden="true">
-                            {isPlaying ? <Pause size={18} /> : <Play size={18} />}
-                          </span>
-                        )}
-                      </span>
-                      <span className="track-row__text">
-                        <span className="track-row__title">{t.title}</span>
-                        <span className="track-row__sub">
-                          {t.artist}
-                          {t.album && <span className="track-row__album-inline"> · {t.album}</span>}
-                        </span>
-                      </span>
-                      <span className="track-row__album">{t.album}</span>
-                      <span className="track-row__dur">{formatTime(t.durationSec)}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      aria-label={`Удалить: ${t.title}`}
-                      onClick={() => setPending({ kind: 'one', id: t.id, title: t.title })}
-                    >
-                      <Trash2 size={18} aria-hidden="true" />
-                    </button>
-                  </li>
+                  <TrackRow
+                    key={t.id}
+                    title={t.title}
+                    artistText={t.artist}
+                    subtitle={t.artist}
+                    albumInline={t.album || undefined}
+                    album={t.album}
+                    durationSec={t.durationSec}
+                    coverUrl={coverUrls[t.id]}
+                    isCurrent={isCurrent}
+                    isPlaying={isPlaying}
+                    onPlay={() => playAt(i)}
+                    actions={
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Удалить: ${t.title}`}
+                        onClick={() => setPending({ kind: 'one', id: t.id, title: t.title })}
+                      >
+                        <Trash2 size={18} aria-hidden="true" />
+                      </button>
+                    }
+                  />
                 );
               })}
             </ul>

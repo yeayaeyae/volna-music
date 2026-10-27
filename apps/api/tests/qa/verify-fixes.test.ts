@@ -229,11 +229,18 @@ describe('проверка исправления DEFECT-01: лимит част
   it('после исчерпания лимита тело 2 МБ не разбирается: ответ 429, а не 413/400', async () => {
     const limited = makeApp({ rateLimit: { authMax: 1 } });
     await brokenLogin(limited);
-    const res = await request(limited)
+    // Сервер отвечает 429 до чтения тела и закрывает соединение, пока клиент ещё пишет 2 МБ:
+    // исход зависит от тайминга. Успех = 429 ИЛИ обрыв соединения (ECONNRESET/EPIPE), но не 413/400.
+    const outcome = await request(limited)
       .post('/api/auth/login')
       .set('Content-Type', 'application/json')
-      .send(JSON.stringify({ email: 'a@b.ru', password: 'x'.repeat(2 * 1024 * 1024) }));
-    expect(res.status).toBe(429);
+      .send(JSON.stringify({ email: 'a@b.ru', password: 'x'.repeat(2 * 1024 * 1024) }))
+      .then(
+        (res) => ({ status: res.status }),
+        (err: NodeJS.ErrnoException) => ({ code: err.code }),
+      );
+    if ('status' in outcome) expect(outcome.status).toBe(429);
+    else expect(['ECONNRESET', 'EPIPE']).toContain(outcome.code);
   });
 
   it('счёт не удваивается: ровно N успешных запросов проходят при лимите N (успешные тоже считаются)', async () => {
@@ -429,12 +436,12 @@ describe('проверка исправления DEFECT-07: ошибки раз
 describe('DEFECT-08 (остаток DEFECT-03): невидимые символы категории Mn', () => {
   // Исправление DEFECT-03 отсекает категории Z и C, но селекторы вариантов (U+FE00-FE0F) и
   // CGJ (U+034F) относятся к Mn и тоже ничего не рисуют: имя из них остаётся «пустым».
-  it.fails('DEFECT-08: имя из одного селектора варианта U+FE0F (и ZWJ) отклоняется', async () => {
+  it('DEFECT-08: имя из одного селектора варианта U+FE0F (и ZWJ) отклоняется', async () => {
     const res = await register(app, { displayName: '‍️' });
     expect(res.status).toBe(400);
   });
 
-  it.fails('DEFECT-08: имя из одного CGJ U+034F отклоняется', async () => {
+  it('DEFECT-08: имя из одного CGJ U+034F отклоняется', async () => {
     const res = await register(app, { displayName: '͏' });
     expect(res.status).toBe(400);
   });

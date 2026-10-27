@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hasValidSignature, verifyAudio } from './verify';
+import { detectContainer, extensionFor, hasValidSignature, verifyAudio } from './verify';
 
 const bytes = (...parts: (string | number[])[]): Uint8Array =>
   Uint8Array.from(
@@ -64,7 +64,7 @@ describe('verifyAudio', () => {
 
   it('сигнатура есть и music-metadata вернул длительность → принят', async () => {
     const res = await verifyAudio(file('a.wav', wavHead, 'audio/wav'), 3.5);
-    expect(res).toEqual({ ok: true, durationSec: 3.5 });
+    expect(res).toEqual({ ok: true, durationSec: 3.5, container: 'wav' });
   });
 
   describe('длительности нет — пробное декодирование', () => {
@@ -85,7 +85,7 @@ describe('verifyAudio', () => {
     it('декодировалось → принят, длительность берётся из декодера', async () => {
       const decode = stubDecoder('ok');
       const res = await verifyAudio(file('a.wav', wavHead, 'audio/wav'), undefined);
-      expect(res).toEqual({ ok: true, durationSec: 1 });
+      expect(res).toEqual({ ok: true, durationSec: 1, container: 'wav' });
       expect(decode).toHaveBeenCalledTimes(1);
     });
 
@@ -113,5 +113,40 @@ describe('verifyAudio', () => {
   it('неподдерживаемое расширение → отклонён', async () => {
     const res = await verifyAudio(file('notes.txt', wavHead), 5);
     expect(res.ok).toBe(false);
+  });
+});
+
+describe('detectContainer: формат по содержимому, а не по расширению (F-07)', () => {
+  it('распознаёт контейнеры', () => {
+    expect(detectContainer(wavHead)).toBe('wav');
+    expect(detectContainer(Uint8Array.from(mpegFrame))).toBe('mp3');
+    expect(detectContainer(id3)).toBe('mp3');
+    expect(detectContainer(bytes('OggS', [0, 2]))).toBe('ogg');
+    expect(detectContainer(bytes('fLaC', [0, 0, 0, 34]))).toBe('flac');
+    expect(detectContainer(bytes(Array.from(id3), 'fLaC'))).toBe('flac');
+    expect(detectContainer(bytes([0, 0, 0, 24], 'ftypM4A '))).toBe('m4a');
+    expect(detectContainer(Uint8Array.from([0xff, 0xf1, 0x50, 0x80]))).toBe('aac');
+  });
+
+  it('текст и пустой файл — не аудио', () => {
+    expect(detectContainer(bytes('это текст, а не звук '.repeat(10)))).toBeNull();
+    expect(detectContainer(new Uint8Array(0))).toBeNull();
+  });
+
+  it('extensionFor: верное расширение сохраняется, неверное заменяется по содержимому', () => {
+    expect(extensionFor('wav', 'wav')).toBe('wav');
+    expect(extensionFor('opus', 'ogg')).toBe('opus');
+    expect(extensionFor('wav', 'mp3')).toBe('mp3');
+    expect(extensionFor('mp3', 'wav')).toBe('wav');
+  });
+
+  it('verifyAudio: mp3 под именем .wav принимается (вместе с длительностью)', async () => {
+    const res = await verifyAudio(file('song.wav', Uint8Array.from(mpegFrame), 'audio/wav'), 4);
+    expect(res).toEqual({ ok: true, durationSec: 4, container: 'mp3' });
+  });
+
+  it('verifyAudio: wav под именем .mp3 принимается', async () => {
+    const res = await verifyAudio(file('song.mp3', wavHead, 'audio/mpeg'), 3);
+    expect(res).toMatchObject({ ok: true, container: 'wav' });
   });
 });

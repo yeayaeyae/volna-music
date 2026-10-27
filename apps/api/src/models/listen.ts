@@ -7,7 +7,7 @@ import {
 } from 'sequelize';
 import { sequelize } from '../db/sequelize.js';
 
-export type ListenSource = 'wave' | 'playlist' | 'album' | 'search';
+export type ListenSource = 'wave' | 'playlist' | 'album' | 'artist' | 'genre' | 'search' | 'home';
 
 export class Listen extends Model<InferAttributes<Listen>, InferCreationAttributes<Listen>> {
   declare id: CreationOptional<number>;

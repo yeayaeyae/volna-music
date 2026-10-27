@@ -6,6 +6,7 @@ import { ACCENT_PRESETS, GRADIENT_PRESETS } from '../settings/presets';
 import { useSettingsStore } from '../settings/settingsStore';
 import { useSyncStore } from '../settings/sync';
 import type { Density, FontSize, ThemeMode } from '../settings/types';
+import { usePageTitle } from '../lib/usePageTitle';
 
 interface Option<T extends string> {
   value: T;
@@ -100,6 +101,7 @@ function Preview() {
 }
 
 export function SettingsPage() {
+  usePageTitle('Оформление');
   const settings = useSettingsStore((s) => s.settings);
   const imageUrl = useSettingsStore((s) => s.imageUrl);
   const imageChecked = useSettingsStore((s) => s.imageChecked);

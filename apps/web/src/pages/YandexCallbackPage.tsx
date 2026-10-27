@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { errorMessage, messageForCode } from '../api/errors';
 import { takeReturnTo } from '../auth/returnTo';
 import { loginWithYandex } from '../auth/session';
+import { usePageTitle } from '../lib/usePageTitle';
 
 type View = { kind: 'working' } | { kind: 'cancelled' } | { kind: 'error'; message: string };
 
@@ -26,6 +27,7 @@ function exchange(code: string, state: string): Promise<void> {
 }
 
 export function YandexCallbackPage() {
+  usePageTitle('Вход через Яндекс');
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [result, setResult] = useState<View | null>(null);

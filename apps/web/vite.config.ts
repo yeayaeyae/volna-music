@@ -3,6 +3,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const apiTarget = 'http://localhost:4000';
+
 export default defineConfig({
   plugins: [
     react(),
@@ -28,9 +30,14 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
-    proxy: {
-      '/api': 'http://localhost:4000',
-    },
+    // GitHub Codespaces открывает сайт по <имя>-5173.app.github.dev: без этого Vite отвечает 403 «Blocked request»
+    allowedHosts: ['.app.github.dev'],
+    // /api — REST, /media — обложки каталога; браузер видит один origin, cookie refresh-токена работает без CORS
+    proxy: { '/api': apiTarget, '/media': apiTarget },
+  },
+  preview: {
+    allowedHosts: ['.app.github.dev'],
+    proxy: { '/api': apiTarget, '/media': apiTarget },
   },
   test: {
     environment: 'jsdom',

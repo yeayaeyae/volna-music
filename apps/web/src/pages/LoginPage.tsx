@@ -11,11 +11,13 @@ import {
 } from '../auth/forms';
 import { fromLocationState } from '../auth/returnTo';
 import { login } from '../auth/session';
-import { YandexButton } from '../auth/YandexButton';
+import { YandexSection } from '../auth/YandexButton';
+import { usePageTitle } from '../lib/usePageTitle';
 
 const FIELDS = ['email', 'password'] as const;
 
 export function LoginPage() {
+  usePageTitle('Вход');
   const location = useLocation();
   const from = fromLocationState(location.state);
 
@@ -102,10 +104,7 @@ export function LoginPage() {
         </button>
       </form>
 
-      <div className="auth-divider" aria-hidden="true">
-        <span>или</span>
-      </div>
-      <YandexButton returnTo={from} />
+      <YandexSection returnTo={from} />
 
       <p className="auth-switch">
         Нет аккаунта?{' '}

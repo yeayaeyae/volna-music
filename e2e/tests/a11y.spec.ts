@@ -52,13 +52,13 @@ async function tabThrough(page: Page, max = 40) {
 }
 
 test.describe('клавиатура', () => {
-  test('форма входа: Tab идёт в логичном порядке email -> пароль -> показать -> Войти -> Яндекс -> регистрация', async ({
+  test('форма входа: Tab идёт в логичном порядке email -> пароль -> показать -> Войти -> регистрация (кнопки Яндекса без ключей нет)', async ({
     page,
   }) => {
     await page.goto('/login');
     await page.getByLabel('Email', { exact: true }).focus();
     const order: string[] = [];
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       const info = await focusInfo(page);
       order.push(info?.label ?? '?');
       await page.keyboard.press('Tab');
@@ -67,8 +67,7 @@ test.describe('клавиатура', () => {
     expect(order[1]).toMatch(/Пароль/);
     expect(order[2]).toMatch(/Показать пароль/);
     expect(order[3]).toMatch(/Войти/);
-    expect(order[4]).toMatch(/Яндекс/);
-    expect(order[5]).toMatch(/Зарегистрироваться/);
+    expect(order[4]).toMatch(/Зарегистрироваться/);
   });
 
   test('вход только с клавиатуры: ввод и Enter в поле пароля отправляют форму', async ({

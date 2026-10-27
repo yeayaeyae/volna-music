@@ -11,7 +11,8 @@ import {
 } from '../auth/forms';
 import { fromLocationState } from '../auth/returnTo';
 import { register } from '../auth/session';
-import { YandexButton } from '../auth/YandexButton';
+import { YandexSection } from '../auth/YandexButton';
+import { usePageTitle } from '../lib/usePageTitle';
 
 const FIELDS = ['email', 'displayName', 'username', 'password'] as const;
 
@@ -46,6 +47,7 @@ function PasswordHint({ password }: { password: string }) {
 }
 
 export function RegisterPage() {
+  usePageTitle('Регистрация');
   const location = useLocation();
   const from = fromLocationState(location.state);
 
@@ -159,10 +161,7 @@ export function RegisterPage() {
         </button>
       </form>
 
-      <div className="auth-divider" aria-hidden="true">
-        <span>или</span>
-      </div>
-      <YandexButton returnTo={from} />
+      <YandexSection returnTo={from} />
 
       <p className="auth-switch">
         Уже есть аккаунт?{' '}

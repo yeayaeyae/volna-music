@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { ApiSuccess, HealthStatus } from '@volna/shared';
 import { checkDb } from '../db/sequelize.js';
-import { checkStorage } from '../storage/s3.js';
+import { checkStorage } from '../media/storage.js';
 
 export const healthRouter = Router();
 

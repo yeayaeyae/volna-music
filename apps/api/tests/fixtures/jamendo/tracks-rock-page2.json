@@ -1,0 +1,43 @@
+{
+  "headers": {
+    "status": "success",
+    "code": 0,
+    "error_message": "",
+    "warnings": "",
+    "results_count": 2
+  },
+  "results": [
+    {
+      "id": "2000001",
+      "name": "Electric Sunrise",
+      "duration": 233,
+      "artist_id": "800001",
+      "artist_name": "Sunrise Engine",
+      "artist_idstr": "Sunrise_Engine",
+      "album_name": "Morning Voltage",
+      "album_id": "700001",
+      "license_ccurl": "http://creativecommons.org/licenses/by-nc-sa/3.0/",
+      "position": 2,
+      "releasedate": "2024-02-02",
+      "album_image": "https://usercontent.jamendo.com?type=album&id=700001&width=500&trackid=2000001",
+      "audio": "https://prod-1.storage.jamendo.com/?trackid=2000001&format=mp32&from=app-test",
+      "audiodownload": "https://prod-1.storage.jamendo.com/download/track/2000001/mp32/",
+      "prourl": "",
+      "shorturl": "https://jamen.do/t/2000001",
+      "shareurl": "https://www.jamendo.com/track/2000001",
+      "waveform": "{\"peaks\":[1]}",
+      "image": "https://usercontent.jamendo.com?type=album&id=700001&width=500&trackid=2000001",
+      "musicinfo": {
+        "vocalinstrumental": "vocal",
+        "lang": "en",
+        "gender": "male",
+        "acousticelectric": "electric",
+        "speed": "high",
+        "tags": { "genres": ["rock", "electronic"], "instruments": [], "vartags": [] }
+      },
+      "audiodownload_allowed": true,
+      "content_id_free": false
+    },
+    { "id": "2000002", "name": "", "artist_id": "800001", "artist_name": "Sunrise Engine" }
+  ]
+}

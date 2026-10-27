@@ -62,6 +62,10 @@ export function resolveExtension(file: FileLike): string | null {
   return ext === '' && fromMime ? fromMime : null;
 }
 
+export function mimeForExtension(ext: string): string {
+  return EXT_TO_MIME[ext] ?? 'application/octet-stream';
+}
+
 export function mimeForFile(file: FileLike): string {
   const ext = resolveExtension(file);
   return ext ? (EXT_TO_MIME[ext] as string) : file.type;

@@ -20,6 +20,7 @@ import { resetAuthChannel } from './channel';
 import { RequireAuth } from './RequireAuth';
 import { refreshSession } from './refresh';
 import { fromLocationState, safeReturnPath, saveReturnTo, takeReturnTo } from './returnTo';
+import type { PlayerTrack } from '../player/types';
 import { initAuth, logout, resetAuthInit } from './session';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -27,6 +28,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 beforeEach(() => {
   // jsdom не реализует pause(), а выход ставит плеер на паузу
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined);
   FakeBroadcastChannel.instances = [];
   vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
   resetAuthChannel();
@@ -108,6 +110,76 @@ describe('вкладки: BroadcastChannel volna-auth', () => {
     other.postMessage({ type: 'logout' });
     await waitFor(() => expect(useAuthStore.getState().status).toBe('guest'));
     expect(queryClient.getQueryData(['private'])).toBeUndefined();
+  });
+
+  describe('выход в другой вкладке и плеер', () => {
+    const track = (id: string, source: 'local' | 'remote'): PlayerTrack => ({
+      id,
+      title: id,
+      artist: 'A',
+      source,
+      getSrc: async () => 'blob:x',
+    });
+
+    async function signedInTab() {
+      mockFetch({ 'POST /api/auth/refresh': () => ok(authResponse('tok')) });
+      initAuth();
+      await waitFor(() => expect(useAuthStore.getState().status).toBe('authed'));
+      return new FakeBroadcastChannel('volna-auth');
+    }
+
+    afterEach(() => {
+      usePlayerStore.setState({ queue: [], unshuffled: null, index: -1, isPlaying: false });
+    });
+
+    it('играет трек каталога: пауза и очередь каталога очищается', async () => {
+      const other = await signedInTab();
+      usePlayerStore.setState({
+        queue: [track('remote:1', 'remote'), track('remote:2', 'remote')],
+        index: 0,
+        isPlaying: true,
+      });
+
+      other.postMessage({ type: 'logout' });
+      await waitFor(() => expect(useAuthStore.getState().status).toBe('guest'));
+
+      const player = usePlayerStore.getState();
+      expect(player.isPlaying).toBe(false);
+      expect(player.queue).toEqual([]);
+    });
+
+    it('локальные файлы остаются в очереди, играющий локальный трек не прерывается', async () => {
+      const other = await signedInTab();
+      usePlayerStore.setState({
+        queue: [track('local:a', 'local'), track('remote:1', 'remote')],
+        index: 0,
+        isPlaying: true,
+      });
+
+      other.postMessage({ type: 'logout' });
+      await waitFor(() => expect(useAuthStore.getState().status).toBe('guest'));
+
+      const player = usePlayerStore.getState();
+      expect(player.queue.map((t) => t.id)).toEqual(['local:a']);
+      expect(player.isPlaying).toBe(true);
+    });
+
+    it('играл каталог, дальше в очереди локальный: пауза, играть дальше автоматически не начинает', async () => {
+      const other = await signedInTab();
+      usePlayerStore.setState({
+        queue: [track('remote:1', 'remote'), track('local:a', 'local')],
+        index: 0,
+        isPlaying: true,
+      });
+
+      other.postMessage({ type: 'logout' });
+      await waitFor(() => expect(useAuthStore.getState().status).toBe('guest'));
+      await tick();
+
+      const player = usePlayerStore.getState();
+      expect(player.queue.map((t) => t.id)).toEqual(['local:a']);
+      expect(player.isPlaying).toBe(false);
+    });
   });
 
   it('мусор в канале игнорируется', async () => {

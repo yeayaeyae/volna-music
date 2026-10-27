@@ -1,5 +1,8 @@
 import { create } from 'zustand';
+import { ApiRequestError } from '../api/requestError';
+import { useAuthStore } from '../auth/authStore';
 import { pushToast } from '../toast/toastStore';
+import { showLoginPrompt } from './loginPrompt';
 import { getNextIndex, getPrevIndex, shuffleArray } from './queue';
 import type { PlayerTrack, RepeatMode } from './types';
 
@@ -92,9 +95,18 @@ let loadToken = 0;
 let switching = false;
 let errorStreak = 0;
 let currentSrc: { url: string; owned: boolean } | null = null;
+/** Позиция, с которой продолжить после перезагрузки потока (истёкшая ссылка каталога). */
+let pendingSeek: number | null = null;
+/** Сколько раз подряд пробовали восстановить поток каталога новой ссылкой. */
+let remoteRecoveries = 0;
 
 function releaseSrc(src: { url: string; owned: boolean } | null) {
   if (src?.owned) URL.revokeObjectURL(src.url);
+}
+
+/** Гостю звук каталога недоступен: stream-url требует входа (401) или сессия только что истекла. */
+function isLoginRequired(e: unknown): boolean {
+  return e instanceof ApiRequestError && (e.status === 401 || e.code === 'UNAUTHORIZED');
 }
 
 const initialPrefs = loadPrefs();
@@ -132,26 +144,56 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     }
   };
 
-  const loadTrack = async (index: number, autoplay: boolean) => {
+  /** Сбрасывает источник звука: индекс в очереди сменился, а играть текущему файлу уже нечем. */
+  const clearSource = () => {
+    audio.pause();
+    releaseSrc(currentSrc);
+    currentSrc = null;
+    pendingSeek = null;
+    audio.removeAttribute('src');
+    audio.load();
+  };
+
+  /** Гость нажал на трек каталога: показываем приглашение войти, очередь остаётся на этом треке. */
+  const requireLogin = (index: number, track: PlayerTrack) => {
+    loadToken++;
+    switching = false;
+    clearSource();
+    set({
+      index,
+      isLoading: false,
+      isPlaying: false,
+      currentTime: 0,
+      duration: track.durationSec ?? 0,
+    });
+    showLoginPrompt();
+  };
+
+  const loadTrack = async (index: number, autoplay: boolean, resumeAt = 0) => {
     const track = get().queue[index];
     if (!track) return;
+    if (track.source === 'remote' && useAuthStore.getState().status === 'guest') {
+      requireLogin(index, track);
+      return;
+    }
     const token = ++loadToken;
     switching = true;
     set({
       index,
       isLoading: true,
       isPlaying: autoplay,
-      currentTime: 0,
+      currentTime: resumeAt,
       duration: track.durationSec ?? 0,
     });
 
     let url: string;
     try {
       url = await track.getSrc();
-    } catch {
+    } catch (e) {
       if (token === loadToken) {
         switching = false;
-        handleError();
+        if (track.source === 'remote' && isLoginRequired(e)) requireLogin(index, track);
+        else handleError();
       }
       return;
     }
@@ -164,6 +206,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     const previous = currentSrc;
     currentSrc = { url, owned };
+    pendingSeek = resumeAt > 0 ? resumeAt : null;
     audio.src = url;
     releaseSrc(previous);
     switching = false;
@@ -218,8 +261,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   };
   audio.addEventListener('durationchange', syncDuration);
   audio.addEventListener('loadedmetadata', syncDuration);
+  audio.addEventListener('loadedmetadata', () => {
+    // продолжаем с того места, где остановились до перезапроса ссылки
+    if (pendingSeek === null) return;
+    const to = pendingSeek;
+    pendingSeek = null;
+    try {
+      audio.currentTime = to;
+      set({ currentTime: to });
+    } catch {
+      /* позиция вне диапазона — играем с начала */
+    }
+  });
   audio.addEventListener('playing', () => {
     errorStreak = 0;
+    remoteRecoveries = 0;
     set({ isLoading: false, isPlaying: true });
   });
   audio.addEventListener('waiting', () => {
@@ -234,6 +290,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   audio.addEventListener('error', () => {
     // событие error срабатывает и при сбросе src — реагируем только на реальную ошибку
     if (!audio.getAttribute('src') || switching) return;
+    // ссылка на поток каталога могла истечь (401 на очередной Range-запрос): берём новую
+    // и продолжаем с той же позиции; повторная ошибка — обычная обработка
+    const { queue, index, isPlaying } = get();
+    const track = queue[index];
+    if (track?.source === 'remote' && remoteRecoveries < 1) {
+      remoteRecoveries++;
+      track.invalidateSrc?.();
+      void loadTrack(index, isPlaying, audio.currentTime);
+      return;
+    }
     handleError();
   });
 
@@ -270,9 +336,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     play: () => {
       const { index, queue } = get();
-      if (index < 0 || !queue[index]) return;
+      const track = queue[index];
+      if (index < 0 || !track) return;
       if (!currentSrc) {
         void loadTrack(index, true);
+        return;
+      }
+      // ссылка на поток каталога истекла, пока стояла пауза (US-13.5): новая ссылка, та же позиция
+      if (track.isSrcFresh && !track.isSrcFresh()) {
+        void loadTrack(index, true, audio.currentTime);
         return;
       }
       set({ isPlaying: true });

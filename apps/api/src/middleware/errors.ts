@@ -66,6 +66,18 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
         details: zodDetails(err),
       },
     };
+  } else if (err instanceof URIError) {
+    // битая процент-кодировка в пути (Express: «Failed to decode param»): ошибка адреса, не тела
+    status = 400;
+    body = {
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Не удалось разобрать адрес запроса',
+        details: [
+          { field: 'url', message: 'Адрес запроса содержит некорректную процент-кодировку' },
+        ],
+      },
+    };
   } else if (parserError) {
     status = parserError.status;
     body = {

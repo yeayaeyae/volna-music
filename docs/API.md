@@ -6,10 +6,10 @@
 | Группа     | Эндпоинты                                                                                                                                                                | Назначение                           |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
 | Auth       | `POST /auth/register` · `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` · `GET /auth/yandex/url` · `POST /auth/yandex/callback` · `GET /auth/me`         | Вход по email и через Яндекс ID      |
-| Search     | `GET /search?q=&type=track,album,artist,playlist`                                                                                                                        | Единый поиск                         |
-| Tracks     | `GET /tracks` · `GET /tracks/:id` · `GET /tracks/:id/stream` · `POST /tracks/:id/listen`                                                                                 | Каталог и стриминг                   |
-| Albums     | `GET /albums/:id` · `POST/PATCH/DELETE /albums` (артист)                                                                                                                 | Альбомы                              |
-| Artists    | `GET /artists/:slug` · `GET /artists/:slug/tracks` · `POST/DELETE /artists/:id/follow`                                                                                   | Страницы артистов, подписки          |
+| Search     | `GET /search?q=&type=track,album,artist` (playlist - с недели 5), `GET /home`                                                                                            | Единый поиск                         |
+| Tracks     | `GET /tracks` · `GET /tracks/:id` · `GET /tracks/:id/stream-url` · `GET /tracks/:id/stream` · `POST /tracks/:id/listen` · `GET /media/covers/:key`                       | Каталог и стриминг                   |
+| Albums     | `GET /albums` · `GET /albums/:id` · `POST/PATCH/DELETE /albums` (артист)                                                                                                 | Альбомы                              |
+| Artists    | `GET /artists` · `GET /artists/:slug` · `GET /artists/:slug/tracks` · `POST/DELETE /artists/:id/follow`                                                                  | Страницы артистов, подписки          |
 | Genres     | `GET /genres` · `GET /genres/:slug/tracks`                                                                                                                               | Жанры                                |
 | Library    | `GET /me/likes` · `PUT/DELETE /tracks/:id/like` · `PUT /tracks/:id/dislike` · `GET /me/history` · `GET /me/following`                                                    | Коллекция пользователя               |
 | Playlists  | `GET/POST /playlists` · `GET/PATCH/DELETE /playlists/:id` · `POST /playlists/:id/tracks` · `DELETE /playlists/:id/tracks/:trackId` · `PATCH /playlists/:id/tracks/order` | Плейлисты                            |
@@ -248,3 +248,280 @@
 Ответ `200`: `{ "data": { "settings": UiSettings }, "meta": { "isDefault": false } }` — сохранённые настройки.
 
 Ошибки: 400 `VALIDATION_ERROR` (`theme: "blue"`, `accent: "red"`, `blur: 99`, лишнее поле, тело > 4 КБ; сохранённое значение не меняется), 401 `UNAUTHORIZED`, 403 `ACCOUNT_BLOCKED`.
+
+---
+
+## Catalog и Search (каталог, артисты, альбомы, жанры, поиск)
+
+Все эндпоинты раздела публичные (токен не нужен), только `GET`. Типы DTO и zod-схемы query-параметров — `packages/shared/src/catalog.ts`.
+
+### Правила видимости
+
+- Трек виден, только если `status = 'published'` и у него есть хотя бы один главный артист (`role = main`), причём ни один главный артист не удалён мягко (`artists.deleted_at`). Остальные статусы (`processing`, `pending_moderation`, `rejected`) нигде не отдаются и в счётчиках не учитываются.
+- Мягко удалённый артист: `GET /artists/:slug` → 404, из списков, поиска и витрины он скрыт; его альбомы и треки (где он главный) скрыты вместе с ним. Удалённый `feat`-артист просто не показывается в `artists` трека.
+- Альбом виден (списки, поиск, `GET /albums/:id`), если его артист не удалён и в нём есть хотя бы один видимый трек; иначе `GET /albums/:id` → 404. `trackCount` и `tracks` считаются только по видимым трекам.
+- В списках и поиске артист виден, если у него есть хотя бы один видимый трек (`trackCount ≥ 1`). Страница `GET /artists/:slug` открывается и для артиста без треков (пустые `topTracks` и `albums`).
+- Жанр в `GET /genres` и на витрине виден, если в нём есть хотя бы один видимый трек (`trackCount ≥ 1`); `GET /genres/:slug/tracks` для существующего пустого жанра → 200 с пустым списком.
+- Те же правила видимости трека действуют для воспроизведения: `GET /tracks/:id/stream-url`, `GET /tracks/:id/stream` и `POST /tracks/:id/listen` для невидимого трека (не `published`, нет живого главного артиста, главный артист удалён мягко) → 404 `NOT_FOUND`. Правило реализовано один раз (`trackVisible` в `services/catalog-sql.ts`) и общее для каталога и стриминга.
+- Поле `album` в `TrackDto` отсутствует (а `coverUrl` равен `null`), если альбом трека невидим (`GET /albums/:id` для него даёт 404): ссылка не должна вести на несуществующую страницу.
+
+### Пагинация, сортировка, кэш
+
+- Списки: `?page=` (целое 1…100000, по умолчанию 1) и `?limit=` (целое 1…50, по умолчанию 20). Значения вне диапазона и нечисловые — 400 `VALIDATION_ERROR` (не обрезаются молча); допускается только запись десятичными цифрами (`^[0-9]+$`): `0x10`, `1e1`, `+5`, `5.`, пробелы и пустая строка — 400. `page` за пределом данных — 200 и пустой `data`.
+- Ответ списка: `{ "data": [...], "meta": { "page": 1, "limit": 20, "total": 90 } }`; `total` — число всех подходящих записей (без учёта `page`/`limit`).
+- Порядок всегда детерминирован: при равенстве ключа сортировки — по `id` (убывание для `new`/`popular`, возрастание для `title`/`name`).
+- Неизвестные query-параметры игнорируются; повторяющийся параметр (`?limit=1&limit=2`) — 400.
+- Успешные ответы (200) публичных GET отдаются с `Cache-Control: public, max-age=60`; ответы с ошибкой — без него.
+- Path-параметр `:id` — целое 1…2147483647, иначе 400 `VALIDATION_ERROR`; неизвестный `:id` и `:slug` — 404 `NOT_FOUND`. Строковые параметры не могут содержать символ NUL (400).
+
+### Объекты
+
+`TrackDto`:
+
+```json
+{
+  "id": 7,
+  "title": "Летать",
+  "durationSec": 215,
+  "trackNumber": 3,
+  "artists": [
+    { "id": 2, "name": "Волна", "slug": "volna", "role": "main" },
+    { "id": 5, "name": "Гость", "slug": "gost", "role": "feat" }
+  ],
+  "album": { "id": 4, "title": "Лето", "coverUrl": "/media/covers/jamendo/4.jpg" },
+  "genres": [{ "slug": "rock", "name": "Рок" }],
+  "coverUrl": "/media/covers/jamendo/4.jpg",
+  "license": "CC BY-SA 3.0",
+  "attribution": "Автор: Волна, Jamendo",
+  "source": "jamendo",
+  "playCount": 120,
+  "streamUrl": "/api/tracks/7/stream"
+}
+```
+
+- `artists` — главные (`main`) первыми, затем `feat`; не пуст. `genres` — по алфавиту, может быть пустым.
+- `trackNumber`, `album`, `license`, `attribution` отсутствуют в JSON, если значения нет (трек вне альбома, свой трек без лицензии).
+- `coverUrl` — обложка альбома трека (`/media/covers/<cover_key>`) или `null`. Файл по этому пути отдаёт media-часть сервера.
+- `source` — `local` · `jamendo`. `durationSec` — секунды или `null`. `streamUrl` — относительный путь потока (см. раздел стриминга).
+
+`AlbumDto`:
+
+```json
+{
+  "id": 4,
+  "title": "Лето",
+  "coverUrl": "/media/covers/jamendo/4.jpg",
+  "releaseDate": "2025-06-01",
+  "type": "album",
+  "trackCount": 9,
+  "artist": { "id": 2, "name": "Волна", "slug": "volna" }
+}
+```
+
+`type` — `album` · `single` · `ep`; `releaseDate` — `YYYY-MM-DD` или `null`; `coverUrl` — `string | null`. `AlbumDetailDto` = `AlbumDto` + `tracks: TrackDto[]` (только видимые, по `trackNumber` по возрастанию, треки без номера — в конце по `id`).
+
+`ArtistDto`:
+
+```json
+{
+  "id": 2,
+  "name": "Волна",
+  "slug": "volna",
+  "bio": "Инди-группа из Казани",
+  "avatarUrl": "https://example.com/a.jpg",
+  "trackCount": 12
+}
+```
+
+`bio` и `avatarUrl` — `string | null`; `trackCount` — число видимых треков артиста (любая роль). `ArtistDetailDto` = `ArtistDto` + `followersCount` (число подписчиков), `topTracks: TrackDto[]` (до 10 треков по `playCount` убыв., затем `id` убыв.), `albums: AlbumDto[]` (все видимые альбомы, `releaseDate` убыв., без даты — в конце, затем `id` убыв.).
+
+`GenreDto`: `{ "id": 3, "slug": "rock", "name": "Рок", "trackCount": 12 }`.
+
+`SearchResultDto`: `{ "tracks"?: TrackDto[], "albums"?: AlbumDto[], "artists"?: ArtistDto[] }` — только запрошенные группы (см. поиск).
+
+### Коды ошибок каталога
+
+| HTTP | code               | Когда                                                                                           |
+| ---- | ------------------ | ----------------------------------------------------------------------------------------------- |
+| 400  | `VALIDATION_ERROR` | `page`/`limit` вне диапазона, неизвестный `sort`/`type`, `q` пуст или длиннее 100, плохой `:id` |
+| 404  | `NOT_FOUND`        | нет трека, альбома (или он без видимых треков), артиста, жанра с таким `:id`/`:slug`            |
+
+### GET /api/tracks
+
+Каталог опубликованных треков.
+
+| Параметр        | Значение                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `genre`         | slug жанра; неизвестный жанр — пустой список (200)                                                                                                                        |
+| `artist`        | slug артиста (трек, где он участвует в любой роли); неизвестный/удалённый — пустой список                                                                                 |
+| `album`         | id альбома                                                                                                                                                                |
+| `sort`          | `new` (по умолчанию: дата публикации `published_at`, при `null` — `created_at`, убыв.) · `popular` (`play_count` убыв.) · `title` (по названию без учёта регистра, возр.) |
+| `page`, `limit` | см. пагинацию                                                                                                                                                             |
+
+Фильтры комбинируются через И. Ответ `200`: `{ data: TrackDto[], meta: { page, limit, total } }`.
+
+### GET /api/tracks/:id
+
+Ответ `200`: `{ "data": TrackDto }`. Ошибки: 400 (плохой id), 404 (нет трека или он не виден). Поток аудио `GET /api/tracks/:id/stream` описан отдельно (media).
+
+### GET /api/albums
+
+Видимые альбомы. Параметры: `artist` (slug артиста), `sort` — `new` (по умолчанию: `created_at` убыв.) · `release` (`release_date` убыв., без даты — в конце) · `title`; `page`, `limit`. Ответ `200`: `{ data: AlbumDto[], meta: { page, limit, total } }`.
+
+### GET /api/albums/:id
+
+Ответ `200`: `{ "data": AlbumDetailDto }` (метаданные, артист, обложка, `releaseDate`, `type`, треки по номерам). Лицензия и атрибуция (импорт Jamendo) — в полях `license`/`attribution` треков. Ошибки: 400, 404.
+
+### GET /api/artists
+
+Видимые артисты. `sort`: `popular` (по умолчанию: сумма `play_count` видимых треков артиста убыв., затем `id`) · `name` (по имени без учёта регистра, возр.); `page`, `limit`. Ответ `200`: `{ data: ArtistDto[], meta: { page, limit, total } }`.
+
+### GET /api/artists/:slug
+
+Ответ `200`: `{ "data": ArtistDetailDto }`. Ошибки: 404 (нет либо мягко удалён). Все треки артиста с пагинацией — `GET /api/tracks?artist=<slug>`.
+
+### GET /api/genres
+
+Жанры с видимыми треками, по названию (без учёта регистра). Без пагинации. Ответ `200`: `{ data: GenreDto[], meta: { total } }`.
+
+### GET /api/genres/:slug/tracks
+
+Треки жанра; параметры `sort`, `page`, `limit` как у `GET /tracks`. Ответ `200`: `{ data: TrackDto[], meta: { page, limit, total } }`. Ошибки: 404, если жанра нет.
+
+### GET /api/search
+
+`?q=<текст>&type=track,album,artist&limit=<1…50, по умолчанию 10>`.
+
+- `q` — обрезается по краям (trim), 1…100 символов. Пустой/из пробелов, отсутствует, длиннее 100 или с NUL — 400 `VALIDATION_ERROR` (поле `q`).
+- `type` — список через запятую из `track`, `album`, `artist` (регистр значимый, дубли игнорируются). Без `type` — все три группы. Неизвестное значение (в т. ч. `playlist` — поиск по плейлистам появится вместе с плейлистами, неделя 5) — 400 `VALIDATION_ERROR` (поле `type`).
+- `limit` — максимум элементов в **каждой** группе (пагинации в поиске нет).
+
+Ответ `200`: `{ "data": SearchResultDto, "meta": { "q": "<нормализованный q>", "limit": 10 } }`. В `data` присутствуют только запрошенные группы; группа без результатов — пустой массив (200, не ошибка). Подсветки совпадений нет.
+
+Что ищется: треки — по `title`; альбомы — по `title`; артисты — по `name`. Совпадение по имени артиста не добавляет его треки в группу `tracks` (они в `artists` и `GET /tracks?artist=`). Видимость — по правилам выше.
+
+Как ищется (для каждого типа):
+
+1. Полнотекстовый поиск: `websearch_to_tsquery('russian', q)` против `tracks.search_vector` (для альбомов и артистов — `to_tsvector('russian', …)` на лету). Даёт морфологию: «песни» находит «Песня». Операторы web-синтаксиса (`-слово`, `or`, кавычки) безопасно разбираются, но не входят в контракт: триграммная ветка (п. 2) ищет по тексту запроса целиком, поэтому исключение слов не гарантируется.
+2. Триграммное сходство `pg_trgm`: `word_similarity(q, название) ≥ 0.3` (для `q` короче 3 символов порог 0.5). Находит префиксы («лета» → «Летать»), опечатки в 1–2 символа и любой регистр. Для запроса на кириллице дополнительно проверяется его транслитерация в латиницу («нирвана» → `nirvana` находит «Nirvana»).
+3. Ранжирование: `score = max(fts: 1 + ts_rank, trigram: word_similarity) + бонус` (точное совпадение названия без учёта регистра +2, начало названия +0.5); при равенстве — `play_count` убыв. (треки), затем `id`.
+
+Не поддерживается: обратная транслитерация (латиница → кириллица: «nirvana» не найдёт «Нирвана»), поиск по тексту песен, исправление раскладки клавиатуры.
+
+### GET /api/home
+
+Витрина главной (до 12 элементов в каждом блоке; пустой каталог — пустые массивы):
+
+```json
+{
+  "data": {
+    "newTracks": [],
+    "newAlbums": [],
+    "popularTracks": [],
+    "genres": [],
+    "popularArtists": []
+  }
+}
+```
+
+Элементы: `newTracks` — `TrackDto[]` как `sort=new`; `newAlbums` — `AlbumDto[]` как `GET /albums?sort=new`; `popularTracks` — `TrackDto[]` как `sort=popular`; `genres` — `GenreDto[]` с наибольшим `trackCount` (затем по названию); `popularArtists` — `ArtistDto[]` как `GET /artists?sort=popular`. `meta` нет.
+
+---
+
+## Media: стриминг, обложки, прослушивания
+
+Хранилище абстрагировано драйвером (`STORAGE_DRIVER=local|s3`): `local` — папка `MEDIA_LOCAL_DIR` (разработка и тесты, Docker не нужен), `s3` — MinIO (production). Контракт для клиента одинаков: аудио всегда запрашивается через `GET /api/tracks/:id/stream`.
+
+Элемент `<audio>` не умеет слать заголовок `Authorization`, поэтому доступ выдаётся короткоживущей ссылкой: клиент вызывает `stream-url` (с Bearer), получает `url` и ставит его в `audio.src`.
+
+### GET /api/tracks/:id/stream-url
+
+Требует Bearer access. Трек должен быть виден по правилам каталога (раздел «Правила видимости»): `published`, главный артист существует и не удалён.
+
+Ответ `200`: `{ "data": { "url": "/api/tracks/42/stream?token=<jwt>", "expiresAt": "2026-10-27T12:30:00.000Z" } }`.
+
+`token` — JWT HS256 (секрет `JWT_ACCESS_SECRET`, `aud = "stream"`, claims `sub` = id пользователя, `tid` = id трека), TTL 30 минут (1800 с). Он не годится как access-токен и наоборот, привязан к одному треку. `url` относительный (тот же origin, что и API). Токен в query не пишется в логи (сервер вырезает `token` из URL запроса перед логированием, в том числе когда имя параметра записано в процент-кодировке, например `%74oken`).
+
+Ошибки: 401 `UNAUTHORIZED`, 403 `ACCOUNT_BLOCKED`, 404 `NOT_FOUND` (нет трека, статус не `published`, некорректный id).
+
+### GET /api/tracks/:id/stream
+
+Аутентификация: `?token=` из `stream-url` либо `Authorization: Bearer <access>` (для fetch-клиентов и curl). Трек должен быть виден по правилам каталога (как у `stream-url`); пользователь не заблокирован.
+
+Что отдаётся (зависит от того, где лежит аудио):
+
+| Источник аудио                                                        | Ответ                                                                                                                                                                              |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio_key`, драйвер `local`                                          | API отдаёт файл сам: `200` или `206` (Range); заголовки `Content-Type`, `Content-Length`, `Accept-Ranges: bytes`, `ETag`, `Last-Modified`, `Cache-Control: private, max-age=600`   |
+| `audio_key`, драйвер `s3`                                             | `302 Found`, `Location` — presigned URL MinIO (TTL `S3_PRESIGN_TTL_SEC`, по умолчанию 1800, не более 3600), `Cache-Control: no-store`. Range и условные запросы обрабатывает MinIO |
+| нет `audio_key`, есть `audio_url` (импорт Jamendo без `--copy-audio`) | `302 Found` на внешний URL, `Cache-Control: no-store`. Не-ASCII символы адреса кодируются в `Location` (WHATWG URL, например кириллица -> `%D0%BC…`); адрес, который не разбирается как http(s) URL или содержит управляющие символы -> `404` |
+
+Почему для S3 редирект, а не прокси: трафик аудио идёт мимо Node.js (экономия CPU и памяти VPS), MinIO сам поддерживает Range. Цена: MinIO должен быть доступен браузеру по `S3_PUBLIC_ENDPOINT` (через Nginx), а истёкший presigned URL нужно перезапрашивать через `stream-url`.
+
+Поведение Range (драйвер `local`):
+
+- `Range: bytes=0-1023` → `206`, `Content-Range: bytes 0-1023/<size>`; `bytes=500-` (до конца), `bytes=-500` (последние 500 байт); конец диапазона за пределами файла (в том числе больше 2^53, например `bytes=0-18446744073709551615`) обрезается до `size - 1`, ответ `206`.
+- Начало за пределами файла (`start >= size`), `start > end`, `bytes=-0`, нечисловой диапазон → `416` `RANGE_NOT_SATISFIABLE` с заголовком `Content-Range: bytes */<size>`.
+- Несколько диапазонов (`bytes=0-1,5-6`) и единицы, отличные от `bytes`, игнорируются: `200` с полным файлом (допускается RFC 9110).
+- `If-Range`: если значение не совпадает с текущим `ETag`/`Last-Modified`, Range игнорируется (`200`).
+- `If-None-Match` / `If-Modified-Since` → `304`.
+- `HEAD` отвечает теми же заголовками без тела.
+
+Ошибки: 401 `UNAUTHORIZED` (нет токена, подделан, просрочен, выдан для другого трека, пользователь удалён), 403 `ACCOUNT_BLOCKED`, 404 `NOT_FOUND` (нет трека, трек невиден по правилам каталога, файл отсутствует в хранилище, внешний адрес непригоден), 416 `RANGE_NOT_SATISFIABLE`. При 401 клиент запрашивает новый `stream-url` и продолжает с той же позиции.
+
+### POST /api/tracks/:id/listen
+
+Требует Bearer access. Фиксирует прослушивание (история `listens`, счётчик `play_count`).
+
+Тело: `{ "secondsPlayed": 42, "source": "album" }`. `secondsPlayed` — целое 0…86400; `source` — `wave` · `playlist` · `album` · `artist` · `genre` · `search` · `home` (контекст запуска: откуда начато воспроизведение; значение вне списка — 400 `VALIDATION_ERROR`, поле `source`).
+
+Правила:
+
+- Трек должен быть виден по правилам каталога (иначе 404 `NOT_FOUND`).
+- Запись в `listens` создаётся всегда (в том числе при `secondsPlayed < 30`: она нужна для «Моей волны»), кроме защиты от накрутки: если у пары (пользователь, трек) уже есть запись моложе 30 секунд, новая не создаётся.
+- Если длительность трека известна (`duration_sec > 0`), в запись `listens.seconds_played` пишется `min(secondsPlayed, durationSec)`: прослушивание не может быть длиннее трека.
+- `tracks.play_count` увеличивается на 1 (`UPDATE … SET play_count = play_count + 1`, атомарно) только если прослушивание засчитано, и только вместе с созданием записи. Засчитывается: `secondsPlayed >= 30` для обычных треков; для короткого трека (`durationSec < 30`) — когда он прослушан почти целиком, `min(secondsPlayed, durationSec) >= max(1, durationSec - 1)`. Правдоподобие: если заявлено больше `durationSec + 5` секунд (так не бывает при реальном воспроизведении, это накрутка), запись создаётся, но `counted: false`. Для треков без известной длительности действует только порог 30 с.
+- Проверка «последняя запись моложе 30 с», вставка и инкремент выполняются в одной транзакции под advisory-lock пары (user, track): параллельные запросы не удваивают счётчик.
+
+Ответ `200`: `{ "data": { "recorded": true, "counted": true } }` — `recorded`: запись создана; `counted`: `play_count` увеличен. При срабатывании защиты: `recorded: false, counted: false` (это не ошибка, статус тоже 200).
+
+Ошибки: 400 `VALIDATION_ERROR` (`secondsPlayed` < 0 или не целое, неизвестный `source`), 401 `UNAUTHORIZED`, 403 `ACCOUNT_BLOCKED`, 404 `NOT_FOUND`.
+
+### GET /media/covers/:key
+
+Публичный (без авторизации) доступ к обложкам из бакета `covers`. `:key` — ключ объекта, может содержать `/` (например `/media/covers/demo/aurora.svg`). Готовую ссылку клиент берёт из поля `coverUrl` DTO каталога.
+
+- `200` с `Content-Type` объекта (`image/jpeg`, `image/png`, `image/svg+xml`), `Cache-Control: public, max-age=86400`, `ETag`, `Last-Modified`; `304` на условные запросы. Для SVG добавляются `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` и `X-Content-Type-Options: nosniff`.
+- `404 NOT_FOUND` — нет объекта; ключи с `..`, абсолютные пути и прочие небезопасные ключи тоже дают 404 (хранилище их не принимает).
+- Работает одинаково для обоих драйверов (обложки малы, поэтому проксируются, а не редиректятся).
+
+### Импорт каталога Jamendo (CLI)
+
+`npm run import:jamendo -w @volna/api -- --genre rock --limit 50 [--copy-audio]`. Эндпоинт `POST /admin/import/jamendo` (US-12) будет вызывать тот же сервис; в этой итерации реализован только CLI.
+
+| Параметр       | Значение                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `--genre`      | жанр Jamendo (тег), можно несколько: `--genre rock --genre pop` или `--genre rock,pop`. Обязателен                                |
+| `--limit`      | сколько подходящих треков принять на жанр (по умолчанию 50)                                                                       |
+| `--order`      | сортировка Jamendo (`popularity_total` по умолчанию)                                                                              |
+| `--copy-audio` | скачать mp3 в бакет `audio` (`audio_key`). Только для треков с `audiodownload_allowed`; остальные остаются на внешнем `audio_url` |
+| `--dry-run`    | ничего не писать, только показать отчёт                                                                                           |
+
+Отчёт: `{ imported, updated, skipped, skippedReasons, audioCopied, coversCopied, failed, requests }`. Идемпотентность — по `(source='jamendo', external_id)` у артистов, альбомов и треков. Берутся только треки с CC-лицензией (`license_ccurl` — валидный http(s) URL с хостом `creativecommons.org` или `www.creativecommons.org` и путём `/licenses/*` или `/publicdomain/zero/*`; вхождение строки в чужой адрес не считается) и непустой аудиоссылкой. Повторный импорт не меняет `deleted_at` у артистов, альбомов и треков: мягко удалённое остаётся удалённым. Невалидная дата выпуска (`0000-00-00`, `2020-02-30`) превращается в `null`, трек импортируется, в лог пишется предупреждение. В `tracks.license` пишется короткий код (`CC BY-NC-ND 3.0`), в `tracks.attribution` — «Артист — Трек, Jamendo, CC … (ссылка на лицензию). Источник: ссылка на трек». Лимиты: пауза между запросами `JAMENDO_MIN_INTERVAL_MS` (по умолчанию 600 мс), повторы с экспоненциальной паузой на 429/5xx/сетевые ошибки (до 4 раз, `Retry-After` учитывается). `client_id` не попадает в логи и сообщения об ошибках.
+
+Новая колонка `tracks.audio_url` (внешний URL аудио) и ослабленный CHECK: `published` требует `audio_key` или `audio_url` (миграция `20261027000001-track-audio-url.cjs`).
+
+### Демо-каталог
+
+`npm run seed:demo -w @volna/api` (также `db:seed`) создаёт без ключей и сети ~12 вымышленных артистов, ~16 альбомов и ~60 треков (`source = local`, `external_id = demo-…`, лицензия «CC0 (demo)»), синтезирует аудио (MP3 128 kbps) и SVG-обложки и кладёт их в хранилище. Идемпотентен; в production отказывается запускаться. `npm run seed:demo -w @volna/api -- --remove` удаляет демо-данные и файлы.
+
+### Переменные окружения (media)
+
+| Переменная                | По умолчанию                          | Назначение                                          |
+| ------------------------- | ------------------------------------- | --------------------------------------------------- |
+| `STORAGE_DRIVER`          | `local` (dev/test), `s3` (production) | драйвер хранилища                                   |
+| `MEDIA_LOCAL_DIR`         | `apps/api/.media`                     | корень файлов драйвера `local`                      |
+| `S3_PUBLIC_ENDPOINT`      | значение `S3_ENDPOINT`                | адрес MinIO, доступный браузеру (для presigned URL) |
+| `S3_PRESIGN_TTL_SEC`      | `1800`                                | TTL presigned URL, максимум 3600                    |
+| `JAMENDO_CLIENT_ID`       | пусто                                 | ключ Jamendo API                                    |
+| `JAMENDO_MIN_INTERVAL_MS` | `600`                                 | минимальная пауза между запросами к Jamendo         |

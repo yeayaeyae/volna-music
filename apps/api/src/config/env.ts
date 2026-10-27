@@ -1,10 +1,44 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+/** Package.json с полем workspaces - признак корня монорепозитория. */
+function isWorkspaceRoot(dir: string): boolean {
+  try {
+    const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as {
+      workspaces?: unknown;
+    };
+    return pkg.workspaces !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Корень репозитория: явная VOLNA_ROOT, иначе подъём от файла вверх до package.json с "workspaces"
+ * (работает и из src/ при tsx, и из собранного dist/, где глубина другая); если не нашли
+ * (например, образ без корневого package.json) - текущий каталог процесса.
+ */
+function findRootDir(): string {
+  const explicit = process.env.VOLNA_ROOT;
+  if (explicit) return path.resolve(explicit);
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  for (;;) {
+    if (isWorkspaceRoot(dir)) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return process.cwd();
+    dir = parent;
+  }
+}
+
+const rootDir = findRootDir();
 dotenv.config({ path: path.join(rootDir, '.env'), quiet: true });
+
+// пустое значение в .env (`KEY=`) считаем «не задано»
+const emptyAsUndefined = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema);
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -20,10 +54,20 @@ const envSchema = z.object({
   S3_BUCKET_AUDIO: z.string().default('audio'),
   S3_BUCKET_AUDIO_ORIGINAL: z.string().default('audio-original'),
   S3_BUCKET_COVERS: z.string().default('covers'),
+  // адрес MinIO, доступный браузеру (для presigned URL); по умолчанию - S3_ENDPOINT
+  S3_PUBLIC_ENDPOINT: emptyAsUndefined(z.string().url().optional()),
+  // TTL presigned URL, секунд (не более часа)
+  S3_PRESIGN_TTL_SEC: z.coerce.number().int().min(1).max(3600).default(1800),
+  // драйвер хранилища: local (папка на диске) | s3 (MinIO). По умолчанию: s3 в production, иначе local
+  STORAGE_DRIVER: emptyAsUndefined(z.enum(['local', 's3']).optional()),
+  // корень файлов драйвера local; относительный путь считается от корня репозитория
+  MEDIA_LOCAL_DIR: z.string().min(1).default('apps/api/.media'),
   YANDEX_CLIENT_ID: z.string().default(''),
   YANDEX_CLIENT_SECRET: z.string().default(''),
   YANDEX_REDIRECT_URI: z.string().default('http://localhost:5173/auth/yandex/callback'),
   JAMENDO_CLIENT_ID: z.string().default(''),
+  // минимальная пауза между запросами к Jamendo (лимиты API), мс
+  JAMENDO_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(600),
   // стоимость bcrypt (в тестах понижается через BCRYPT_COST=4)
   BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
   // лимиты частоты запросов (docs/API.md, «Лимиты частоты»)
@@ -40,7 +84,13 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+export const env = {
+  ...parsed.data,
+  STORAGE_DRIVER:
+    parsed.data.STORAGE_DRIVER ?? (parsed.data.NODE_ENV === 'production' ? 's3' : 'local'),
+  S3_PUBLIC_ENDPOINT: parsed.data.S3_PUBLIC_ENDPOINT ?? parsed.data.S3_ENDPOINT,
+  MEDIA_LOCAL_DIR: path.resolve(rootDir, parsed.data.MEDIA_LOCAL_DIR),
+};
 
 if (
   env.NODE_ENV === 'production' &&

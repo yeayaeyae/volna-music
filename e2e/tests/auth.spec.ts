@@ -311,28 +311,58 @@ test.describe('гость и защищённые разделы', () => {
 });
 
 test.describe('вход через Яндекс', () => {
-  test('без ключей на сервере: кнопка сообщает «пока недоступен» и блокируется', async ({
+  test('без ключей на сервере кнопки нет вовсе (ни «Войти с Яндекс ID», ни «пока недоступен»)', async ({
     page,
   }) => {
+    const probes: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/api/auth/yandex/url')) probes.push(r.url());
+    });
     await page.goto('/login');
-    const button = page.getByRole('button', { name: 'Войти с Яндекс ID' });
-    await expect(button).toBeEnabled();
-    await button.click();
-    const after = page.getByRole('button', { name: 'Вход через Яндекс пока недоступен' });
-    await expect(after).toBeVisible();
-    await expect(after).toBeDisabled();
-    // вход по email остаётся доступным
+    // вход по email на месте, а после проверки доступности Яндекса ничего лишнего не появляется
     await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeEnabled();
-    await expect(page).toHaveURL(/\/login$/);
-    await shot(page, 'desktop-login-yandex-unavailable');
+    await expect.poll(() => probes.length).toBe(1);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('button', { name: /Яндекс/ })).toHaveCount(0);
+    await expect(page.getByText(/пока недоступен/)).toHaveCount(0);
+    await expect(page.locator('.auth-divider')).toHaveCount(0);
+    await shot(page, 'desktop-login-no-yandex');
+
+    // страницы входа и регистрации делят результат проверки: второй запрос не нужен
+    await page.getByRole('link', { name: 'Зарегистрироваться' }).click();
+    await expect(page.getByRole('heading', { name: 'Регистрация' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Яндекс/ })).toHaveCount(0);
+    expect(probes).toHaveLength(1);
   });
 
-  test('то же на странице регистрации', async ({ page }) => {
+  test('то же при прямом открытии страницы регистрации', async ({ page }) => {
     await page.goto('/register');
-    await page.getByRole('button', { name: 'Войти с Яндекс ID' }).click();
     await expect(
-      page.getByRole('button', { name: 'Вход через Яндекс пока недоступен' }),
-    ).toBeDisabled();
+      page.getByRole('button', { name: 'Зарегистрироваться', exact: true }),
+    ).toBeEnabled();
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('button', { name: /Яндекс/ })).toHaveCount(0);
+    await expect(page.getByText(/пока недоступен/)).toHaveCount(0);
+  });
+
+  test('если Яндекс настроен: кнопка видна и ведёт на oauth.yandex.ru, страница возврата запоминается', async ({
+    page,
+  }) => {
+    const authorize =
+      'https://oauth.yandex.ru/authorize?response_type=code&client_id=test&state=s1';
+    await page.route('**/api/auth/yandex/url', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: { url: authorize } }),
+      }),
+    );
+    await page.route('https://oauth.yandex.ru/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Яндекс (заглушка)</h1>' }),
+    );
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Войти с Яндекс ID' }).click();
+    await expect(page).toHaveURL(/^https:\/\/oauth\.yandex\.ru\/authorize/);
   });
 
   test('callback ?error=access_denied -> «Вход отменён», API не вызывается', async ({ page }) => {

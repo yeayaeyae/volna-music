@@ -4,7 +4,9 @@ import { useMediaSession } from '../player/useMediaSession';
 import { usePlayerHotkeys } from '../player/usePlayerHotkeys';
 import { ToastHost } from '../toast/ToastHost';
 import { AccountMenu } from './AccountMenu';
+import { LoginPromptDialog } from './LoginPromptDialog';
 import { MiniPlayer } from './MiniPlayer';
+import { ServiceStatus } from './ServiceStatus';
 
 const navItems = [
   { to: '/', label: 'Главная', end: true, Icon: Home },
@@ -46,8 +48,10 @@ export function Layout() {
         <main className="content">
           <Outlet />
         </main>
+        <ServiceStatus />
       </div>
       <ToastHost />
+      <LoginPromptDialog />
       <MiniPlayer />
     </div>
   );

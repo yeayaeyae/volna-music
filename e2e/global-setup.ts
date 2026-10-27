@@ -1,5 +1,12 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { createWriteStream, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -100,6 +107,53 @@ function start(
   return child;
 }
 
+/**
+ * Демо-каталог (`npm run seed:demo -w @volna/api`): вымышленные артисты, альбомы и треки с синтезированным
+ * аудио, без сети и ключей. Файлы кладутся в apps/api/.media (в .gitignore) и переиспользуются между
+ * запусками: первая генерация аудио занимает пару минут, дальше сид быстрый. Если скрипта нет
+ * (старый API) — каталог не создаётся, тесты каталога сами это обнаружат.
+ */
+function seedDemoCatalog(tsx: string, sequelizeCli: string): void {
+  const apiDir = path.join(ROOT, 'apps', 'api');
+  const pkg = JSON.parse(readFileSync(path.join(apiDir, 'package.json'), 'utf8')) as {
+    scripts?: Record<string, string>;
+  };
+  if (!pkg.scripts?.['seed:demo'] || !existsSync(path.join(apiDir, 'scripts', 'seed-demo.ts')))
+    return;
+  const log = createWriteStream(path.join(RUN_DIR, 'seed-demo.log'));
+  try {
+    // демо-каталог ссылается на жанры: сначала справочник жанров (остальные сиды e2e не нужны)
+    execFileSync(
+      process.execPath,
+      [sequelizeCli, 'db:seed', '--seed', '20261023000001-genres.cjs'],
+      {
+        cwd: apiDir,
+        env: { ...process.env, DATABASE_URL: DB_URL, NODE_ENV: 'development' },
+        stdio: 'ignore',
+      },
+    );
+    const out = execFileSync(process.execPath, [tsx, 'scripts/seed-demo.ts'], {
+      cwd: apiDir,
+      env: {
+        ...process.env,
+        DATABASE_URL: DB_URL,
+        NODE_ENV: 'development',
+        STORAGE_DRIVER: 'local',
+      },
+      timeout: 10 * 60_000,
+    });
+    log.write(out);
+  } catch (e) {
+    const err = e as { stdout?: Buffer; stderr?: Buffer; message: string };
+    log.write(String(err.stdout ?? '') + String(err.stderr ?? '') + err.message);
+    throw new Error(`Сид демо-каталога не выполнен (см. e2e/.run/seed-demo.log): ${err.message}`, {
+      cause: e,
+    });
+  } finally {
+    log.end();
+  }
+}
+
 export default async function globalSetup(): Promise<() => Promise<void>> {
   for (const port of [PG_PORT, API_PORT, WEB_PORT]) {
     if (await portBusy(port)) {
@@ -154,12 +208,14 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     });
 
     const tsx = path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+    seedDemoCatalog(tsx, cli);
     start(
       'api',
       [tsx, 'src/server.ts'],
       path.join(ROOT, 'apps', 'api'),
       {
         NODE_ENV: 'development',
+        STORAGE_DRIVER: 'local',
         PORT: String(API_PORT),
         DATABASE_URL: DB_URL,
         WEB_ORIGIN: `http://localhost:${WEB_PORT}`,

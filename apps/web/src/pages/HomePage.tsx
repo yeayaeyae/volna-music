@@ -1,50 +1,114 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchHealth } from '../api/health';
+import { homeQuery } from '../catalog/queries';
+import { AlbumCard } from '../components/catalog/AlbumCard';
+import { ArtistCard } from '../components/catalog/ArtistCard';
+import { CatalogTrackList } from '../components/catalog/CatalogTrackList';
+import { GenreTile } from '../components/catalog/GenreTile';
+import { QueryError, Skeleton } from '../components/catalog/QueryState';
+import { Shelf, ShelfItem } from '../components/catalog/Shelf';
+import { usePageTitle } from '../lib/usePageTitle';
 
-function StatusDot({ up }: { up: boolean }) {
-  return <span className={up ? 'dot dot--up' : 'dot dot--down'} aria-hidden="true" />;
-}
-
-/** Цвет точки дублируется текстом для скринридеров и тех, кто не различает цвета. */
-function StatusItem({ up, label }: { up: boolean; label: string }) {
-  return (
-    <li>
-      <StatusDot up={up} /> {label}
-      <span className="visually-hidden">{up ? ': работает' : ': недоступно'}</span>
-    </li>
-  );
-}
+/** Сколько треков показываем в каждом блоке-списке (очередь запускается из показанных). */
+const TRACKS_SHOWN = 8;
 
 export function HomePage() {
-  const health = useQuery({
-    queryKey: ['health'],
-    queryFn: fetchHealth,
-  });
-  const data = health.data;
+  usePageTitle('Главная');
+  const home = useQuery(homeQuery());
+  const data = home.data;
+
+  const empty =
+    data &&
+    data.newTracks.length === 0 &&
+    data.newAlbums.length === 0 &&
+    data.popularTracks.length === 0 &&
+    data.genres.length === 0 &&
+    data.popularArtists.length === 0;
 
   return (
-    <section>
+    <div className="home">
       <h1>Главная</h1>
-      <p className="muted">Здесь будут «Моя волна», новинки и подборки.</p>
 
-      <div className="card">
-        <h2>Состояние сервиса</h2>
-        {health.isPending && <p className="muted">Проверяем…</p>}
-        {health.isError && (
-          <p>
-            <StatusDot up={false} /> API недоступен — запустите backend (
-            <code>npm run dev:api</code>)
-          </p>
-        )}
-        {data && (
-          <ul className="status-list">
-            {/* ответ получен — значит, сам API работает, даже если БД или хранилище недоступны (503) */}
-            <StatusItem up label="API" />
-            <StatusItem up={data.db === 'up'} label="База данных" />
-            <StatusItem up={data.storage === 'up'} label="Хранилище аудио" />
-          </ul>
-        )}
-      </div>
-    </section>
+      {home.isPending && (
+        <>
+          <Skeleton kind="rows" count={4} label="Загружаем новинки…" />
+          <Skeleton kind="cards" count={6} label="Загружаем альбомы…" />
+        </>
+      )}
+
+      {home.isError && (
+        <QueryError
+          error={home.error}
+          onRetry={() => void home.refetch()}
+          title="Не удалось загрузить главную"
+        />
+      )}
+
+      {empty && (
+        <p className="muted">
+          В каталоге пока пусто. Загляните позже или послушайте свои файлы в разделе «Мои файлы».
+        </p>
+      )}
+
+      {data && !empty && (
+        <>
+          <div className="home__tracks">
+            {data.newTracks.length > 0 && (
+              <section aria-labelledby="home-new-tracks">
+                <h2 id="home-new-tracks" className="shelf__title">
+                  Новые треки
+                </h2>
+                <CatalogTrackList
+                  tracks={data.newTracks.slice(0, TRACKS_SHOWN)}
+                  context="home"
+                  label="Новые треки"
+                />
+              </section>
+            )}
+            {data.popularTracks.length > 0 && (
+              <section aria-labelledby="home-popular-tracks">
+                <h2 id="home-popular-tracks" className="shelf__title">
+                  Популярное
+                </h2>
+                <CatalogTrackList
+                  tracks={data.popularTracks.slice(0, TRACKS_SHOWN)}
+                  context="home"
+                  label="Популярные треки"
+                />
+              </section>
+            )}
+          </div>
+
+          {data.newAlbums.length > 0 && (
+            <Shelf title="Новые альбомы">
+              {data.newAlbums.map((a) => (
+                <ShelfItem key={a.id}>
+                  <AlbumCard album={a} />
+                </ShelfItem>
+              ))}
+            </Shelf>
+          )}
+
+          {data.genres.length > 0 && (
+            <Shelf title="Жанры">
+              {data.genres.map((g) => (
+                <ShelfItem key={g.id}>
+                  <GenreTile genre={g} />
+                </ShelfItem>
+              ))}
+            </Shelf>
+          )}
+
+          {data.popularArtists.length > 0 && (
+            <Shelf title="Популярные артисты">
+              {data.popularArtists.map((a) => (
+                <ShelfItem key={a.id}>
+                  <ArtistCard artist={a} />
+                </ShelfItem>
+              ))}
+            </Shelf>
+          )}
+        </>
+      )}
+    </div>
   );
 }

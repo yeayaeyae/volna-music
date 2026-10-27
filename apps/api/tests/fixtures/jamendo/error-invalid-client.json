@@ -1,0 +1,10 @@
+{
+  "headers": {
+    "status": "failed",
+    "code": 5,
+    "error_message": "Invalid client_id: SECRET-KEY-123",
+    "warnings": "",
+    "results_count": 0
+  },
+  "results": []
+}

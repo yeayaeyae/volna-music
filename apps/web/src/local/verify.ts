@@ -55,32 +55,55 @@ function isAdtsHeader(b: Uint8Array, i: number): boolean {
 
 const MP4_ATOMS = ['ftyp', 'moov', 'mdat', 'free', 'skip', 'wide'];
 
+/** Контейнер аудио, определённый по содержимому. */
+export type AudioContainer = 'wav' | 'mp3' | 'ogg' | 'flac' | 'm4a' | 'aac';
+
 /**
- * Совпадает ли начало файла с сигнатурой контейнера, который заявлен расширением.
- * Для mp3 допускается мусор перед первым кадром (но не больше окна HEAD_BYTES).
+ * Определяет контейнер по началу файла, не глядя на расширение (F-07: настоящий MP3 под `.wav` — не мусор).
+ * Для mp3 допускается мусор перед первым кадром (в пределах окна HEAD_BYTES); тег ID3 в начале пропускается.
+ * null — это не похоже ни на один поддерживаемый формат.
  */
-export function hasValidSignature(head: Uint8Array, ext: string): boolean {
+export function detectContainer(head: Uint8Array): AudioContainer | null {
   const skip = id3Length(head);
-  switch (ext) {
-    case 'wav':
-      return ascii(head, 0, 'RIFF') && ascii(head, 8, 'WAVE');
-    case 'mp3':
-      return skip > 0 || hasMpegFrame(head);
-    case 'ogg':
-    case 'opus':
-      return ascii(head, 0, 'OggS');
-    case 'flac':
-      // fLaC в начале либо после тега ID3 (если тег больше окна — верим тегу)
-      return ascii(head, skip, 'fLaC') || (skip > 0 && skip >= head.length);
-    case 'm4a':
-      return MP4_ATOMS.some((atom) => ascii(head, 4, atom));
-    case 'aac':
-      return (
-        ascii(head, 0, 'ADIF') || isAdtsHeader(head, skip) || (skip > 0 && skip >= head.length)
-      );
-    default:
-      return false;
+  if (skip > 0) {
+    // тег больше окна: заглянуть за него нельзя — это ID3 в начале mp3/flac/aac, считаем mp3
+    if (skip >= head.length) return 'mp3';
+    if (ascii(head, skip, 'fLaC')) return 'flac';
+    if (isAdtsHeader(head, skip)) return 'aac';
+    return hasMpegFrame(head, skip) ? 'mp3' : null;
   }
+  if (ascii(head, 0, 'RIFF') && ascii(head, 8, 'WAVE')) return 'wav';
+  if (ascii(head, 0, 'OggS')) return 'ogg';
+  if (ascii(head, 0, 'fLaC')) return 'flac';
+  if (MP4_ATOMS.some((atom) => ascii(head, 4, atom))) return 'm4a';
+  if (ascii(head, 0, 'ADIF') || isAdtsHeader(head, 0)) return 'aac';
+  return hasMpegFrame(head) ? 'mp3' : null;
+}
+
+const CONTAINER_OF_EXT: Record<string, AudioContainer> = {
+  wav: 'wav',
+  mp3: 'mp3',
+  ogg: 'ogg',
+  opus: 'ogg',
+  flac: 'flac',
+  m4a: 'm4a',
+  aac: 'aac',
+};
+
+/** Совпадает ли начало файла с контейнером, заявленным расширением. */
+export function hasValidSignature(head: Uint8Array, ext: string): boolean {
+  const detected = detectContainer(head);
+  return detected !== null && CONTAINER_OF_EXT[ext] === detected;
+}
+
+/** Расширение для хранения: заявленное, если оно соответствует содержимому, иначе по содержимому. */
+export function extensionFor(declared: string, container: AudioContainer): string {
+  return CONTAINER_OF_EXT[declared] === container ? declared : container;
+}
+
+/** Читает начало файла и определяет контейнер (null — не аудио). */
+export async function sniffContainer(file: Blob): Promise<AudioContainer | null> {
+  return detectContainer(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()));
 }
 
 type OfflineCtx = new (channels: number, length: number, sampleRate: number) => OfflineAudioContext;
@@ -141,31 +164,33 @@ function audioElementCheck(file: Blob): Promise<{ ok: boolean; durationSec?: num
   });
 }
 
-export type VerifyResult = { ok: true; durationSec?: number } | { ok: false };
+export type VerifyResult =
+  { ok: true; durationSec?: number; container: AudioContainer } | { ok: false };
 
 /**
- * durationSec — то, что вернул music-metadata (может отсутствовать).
- * Возвращает ok:false, если файл не похож на воспроизводимое аудио.
+ * durationSec — то, что вернул music-metadata (может отсутствовать). container — результат
+ * sniffContainer, если он уже известен. Возвращает ok:false, если файл не похож на воспроизводимое аудио.
  */
 export async function verifyAudio(
   file: Blob & FileLike,
   durationSec: number | undefined,
+  knownContainer?: AudioContainer | null,
 ): Promise<VerifyResult> {
-  const ext = resolveExtension(file);
-  if (!ext) return { ok: false };
+  if (!resolveExtension(file)) return { ok: false };
 
-  const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
-  if (!hasValidSignature(head, ext)) return { ok: false };
+  // контейнер определяется по содержимому, а не по расширению: подписи не доверяем, но и не наказываем за неё
+  const container = knownContainer === undefined ? await sniffContainer(file) : knownContainer;
+  if (!container) return { ok: false };
 
   if (typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 0) {
-    return { ok: true, durationSec };
+    return { ok: true, durationSec, container };
   }
 
   // сигнатура есть, а длительности нет: убеждаемся, что файл вообще декодируется
   const trial = await trialDecode(file);
-  if (trial === null) return { ok: true }; // проверить нечем — не отвергаем по подозрению
+  if (trial === null) return { ok: true, container }; // проверить нечем — не отвергаем по подозрению
   if (!trial.ok) return { ok: false };
   return trial.durationSec !== undefined
-    ? { ok: true, durationSec: trial.durationSec }
-    : { ok: true };
+    ? { ok: true, durationSec: trial.durationSec, container }
+    : { ok: true, container };
 }

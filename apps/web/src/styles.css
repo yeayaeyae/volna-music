@@ -793,29 +793,54 @@ button:disabled {
 }
 
 .track-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
+  padding-left: var(--sp-1);
   border-radius: 0.5rem;
 }
 
 .track-row:hover,
+.track-row:focus-within,
 .track-row--current {
   background: var(--accent-soft);
 }
 
+/* кнопка воспроизведения — обложка/номер; ::after растягивает её на всю строку, поэтому нажатие
+   в любом месте строки запускает трек, а ссылки и кнопки внутри строки (z-index: 1) остаются рабочими */
 .track-row__main {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--sp-3);
-  min-width: 0;
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: var(--touch);
   min-height: var(--touch);
-  padding: var(--row-pad) var(--sp-2);
+  padding: 0;
   border: none;
   border-radius: 0.5rem;
   background: transparent;
-  text-align: left;
+}
+
+.track-row__main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0.5rem;
+}
+
+.track-row a,
+.track-row__actions {
+  position: relative;
+  z-index: 1;
+}
+
+.track-row a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.track-row a:hover {
+  text-decoration: underline;
 }
 
 .track-row .cover--sm {
@@ -838,11 +863,30 @@ button:disabled {
   color: #fff;
 }
 
+/* номер трека в альбоме: рисуется CSS-ом (data-number), чтобы у кнопки не было видимого текста,
+   расходящегося с доступным именем (WCAG 2.5.3) */
+.track-row__num {
+  display: grid;
+  place-items: center;
+  min-width: 2rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.track-row__num::before {
+  content: attr(data-number);
+}
+
+.track-row__num--playing::before {
+  content: none;
+}
+
 .track-row__text {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  padding: var(--row-pad) 0;
   line-height: var(--row-lh);
 }
 
@@ -875,6 +919,44 @@ button:disabled {
   min-width: 2.75rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* индикатор «играет сейчас» */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 1rem;
+  height: 1rem;
+}
+
+.eq__bar {
+  flex: 1;
+  height: 30%;
+  border-radius: 1px;
+  background: currentcolor;
+}
+
+.eq--playing .eq__bar {
+  animation: eq-bounce 0.9s ease-in-out infinite;
+}
+
+.eq--playing .eq__bar:nth-child(2) {
+  animation-delay: -0.3s;
+}
+
+.eq--playing .eq__bar:nth-child(3) {
+  animation-delay: -0.6s;
+}
+
+@keyframes eq-bounce {
+  0%,
+  100% {
+    height: 25%;
+  }
+  50% {
+    height: 100%;
+  }
 }
 
 /* ───────── Оформление ───────── */
@@ -1326,7 +1408,358 @@ button:disabled {
   font-size: 0.8125rem;
 }
 
+/* ───────── Каталог: полки, карточки, страницы сущностей ───────── */
+.cover--card {
+  width: 100%;
+  border-radius: 0.75rem;
+}
+
+.cover--hero {
+  width: min(60vw, 14rem);
+  border-radius: 1rem;
+  box-shadow: var(--shadow);
+}
+
+.home__tracks {
+  display: grid;
+  /* minmax(0, …): иначе колонка расширяется до ширины самой длинной строки с nowrap и страница уезжает вбок */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+}
+
+.shelf {
+  margin-top: var(--sp-5);
+}
+
+.shelf__title {
+  margin: var(--sp-4) 0 var(--sp-2);
+}
+
+/* горизонтальный ряд: на мобильных листается пальцем, привязка к карточкам */
+.shelf__row {
+  display: flex;
+  gap: var(--sp-3);
+  padding: 0 0 var(--sp-2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.shelf__item {
+  flex: 0 0 9.5rem;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.card-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.card-item__art {
+  position: relative;
+}
+
+.card-item__art-link {
+  display: block;
+}
+
+.card-item__title {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-item__title:hover,
+.card-item__sub a:hover {
+  text-decoration: underline;
+}
+
+.card-item__sub {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-item__sub a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.card-item__play {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--shadow);
+  color: var(--on-accent);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.card-item:hover .card-item__play,
+.card-item__play:focus-visible {
+  opacity: 1;
+}
+
+/* на сенсорных экранах hover нет — кнопка видна всегда */
+@media (hover: none) {
+  .card-item__play {
+    opacity: 1;
+  }
+}
+
+.card-item--artist {
+  text-align: center;
+}
+
+.artist-avatar {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-2-solid);
+  color: var(--muted);
+}
+
+.artist-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.artist-avatar__placeholder {
+  width: 45%;
+  height: 45%;
+}
+
+.artist-avatar--hero {
+  width: min(50vw, 10rem);
+}
+
+.genre-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.125rem;
+  min-height: 5.5rem;
+  padding: var(--sp-3);
+  border-radius: 0.75rem;
+  background: linear-gradient(135deg, hsl(var(--hue) 50% 30%), hsl(calc(var(--hue) + 40) 50% 22%));
+  color: #fff;
+  text-decoration: none;
+}
+
+.genre-tile:hover {
+  filter: brightness(1.15);
+}
+
+.genre-tile__name {
+  font-weight: 700;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.genre-tile__count {
+  font-size: 0.8125rem;
+  opacity: 0.9;
+}
+
+.entity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.entity__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-4);
+}
+
+.entity__info {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.entity__info h1 {
+  overflow-wrap: anywhere;
+}
+
+.entity__kind {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.entity__meta {
+  margin: 0 0 var(--sp-1);
+}
+
+.entity__meta a {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.entity__bio {
+  max-width: 40rem;
+  color: var(--muted);
+}
+
+.toolbar--center {
+  justify-content: center;
+}
+
+.license-box {
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+
+.license-box summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.license-box ul {
+  margin: var(--sp-2) 0 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.ext-link {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.full-player__license {
+  margin: var(--sp-2) 0 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.full-player__meta a {
+  color: inherit;
+}
+
+.search-box {
+  margin: var(--sp-3) 0;
+}
+
+.search-field--wide {
+  flex: 1 1 auto;
+  max-width: 36rem;
+}
+
+.query-error {
+  max-width: 28rem;
+  margin: var(--sp-4) 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius);
+}
+
+.query-error__title {
+  margin: 0 0 var(--sp-1);
+  font-weight: 600;
+}
+
+/* заглушки загрузки */
+.skeleton {
+  display: grid;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0;
+}
+
+.skeleton--cards,
+.skeleton--tiles {
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+}
+
+.skeleton__item {
+  display: block;
+  border-radius: 0.5rem;
+  background: linear-gradient(
+    90deg,
+    var(--surface-2-solid) 25%,
+    var(--track) 50%,
+    var(--surface-2-solid) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s linear infinite;
+}
+
+.skeleton--rows .skeleton__item {
+  height: 3.25rem;
+}
+
+.skeleton--cards .skeleton__item {
+  aspect-ratio: 0.85;
+}
+
+.skeleton--tiles .skeleton__item {
+  height: 5.5rem;
+}
+
+@keyframes skeleton-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.site-footer {
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
+  font-size: 0.8125rem;
+}
+
+.site-footer__status {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.site-footer__status:hover {
+  text-decoration: underline;
+}
+
+.dot--warn {
+  background: #e0a100;
+}
+
+.dot--wait {
+  background: var(--muted);
+}
+
 /* ───────── Десктоп ───────── */
+@media (min-width: 1100px) {
+  .home__tracks {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
 @media (min-width: 721px) {
   :root {
     --player-h: 5.25rem;
@@ -1452,4 +1885,28 @@ button:disabled {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Своя кнопка очистки: область нажатия 44×44 (var(--touch)), иконка небольшая; родной «×» type=search скрыт */
+/* appearance: none на самом поле — стандартный сброс нативного оформления type=search (вместе с псевдоэлементами ниже) */
+.search-field input[type='search'] {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.search-field input[type='search']::-webkit-search-cancel-button,
+.search-field input[type='search']::-webkit-search-decoration {
+  display: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.search-field__clear {
+  flex: none;
+  margin-inline-end: -0.5rem;
+  color: var(--muted);
+}
+
+.search-field__clear:hover:not(:disabled) {
+  color: var(--text);
 }
