@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { PlaylistDto, TrackDto } from '@volna/shared';
 import { Play, Plus, Shuffle } from 'lucide-react';
-import { useCallback, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { RequireAuth } from '../auth/RequireAuth';
 import { playCatalogTracks } from '../catalog/playback';
@@ -55,14 +55,25 @@ function CollectionContent() {
     }),
   };
 
+  // Адрес применяется позже нажатия, поэтому при быстрых стрелках `tab` из замыкания устаревает (W4F-02).
+  // Храним вкладки, уже выбранные пользователем, но ещё не появившиеся в адресе; следующий шаг считаем от последней.
+  const pushed = useRef<TabId[]>([]);
+  useEffect(() => {
+    const idx = pushed.current.lastIndexOf(tab);
+    if (idx >= 0) pushed.current.splice(0, idx + 1);
+    else pushed.current = []; // адрес изменили снаружи (назад/вперёд)
+  }, [tab]);
+
   function select(id: TabId, focus = false) {
+    pushed.current.push(id);
     setParams(id === 'tracks' ? {} : { tab: id }, { replace: true });
     if (focus) tabRefs.current[id]?.focus();
   }
 
   // клавиатура по паттерну ARIA tabs: стрелки, Home, End
   function onKeyDown(e: KeyboardEvent) {
-    const i = TABS.findIndex((t) => t.id === tab);
+    const current = pushed.current.at(-1) ?? tab;
+    const i = TABS.findIndex((t) => t.id === current);
     let next = -1;
     if (e.key === 'ArrowRight') next = (i + 1) % TABS.length;
     else if (e.key === 'ArrowLeft') next = (i - 1 + TABS.length) % TABS.length;

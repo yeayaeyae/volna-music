@@ -26,6 +26,22 @@ export const useAuthStore = create<AuthState>((set) => ({
   clear: () => set({ status: 'guest', accessToken: null, user: null }),
 }));
 
+/**
+ * Ждёт окончания стартового silent refresh (статус перестаёт быть `loading`).
+ * Запросы, зависящие от пользователя, не должны уходить раньше: токена в памяти ещё нет,
+ * и сервер ответит как гостю (например, 404 на свой приватный плейлист).
+ */
+export function waitForSessionRestore(): Promise<void> {
+  if (useAuthStore.getState().status !== 'loading') return Promise.resolve();
+  return new Promise((resolve) => {
+    const unsubscribe = useAuthStore.subscribe((state) => {
+      if (state.status === 'loading') return;
+      unsubscribe();
+      resolve();
+    });
+  });
+}
+
 export function isAuthResponse(value: unknown): value is AuthResponse {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as { accessToken?: unknown; user?: unknown };

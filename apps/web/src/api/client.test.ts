@@ -252,3 +252,43 @@ describe('apiRequest и ошибки', () => {
     expect(errorMessage(new ApiRequestError(400, code, 'x'))).toMatch(re);
   });
 });
+
+describe('apiFetch: ожидание стартового refresh (W4F-01)', () => {
+  it('запрос с auth ждёт окончания restoring и уходит уже с токеном', async () => {
+    useAuthStore.setState({ status: 'loading', accessToken: null, user: null });
+    const api = mockFetch({
+      'GET /api/playlists/7': (call) =>
+        call.headers.get('Authorization') === 'Bearer restored'
+          ? ok({ id: 7 })
+          : fail(404, 'NOT_FOUND', 'Плейлист не найден'),
+    });
+
+    const pending = apiRequest<{ id: number }>('/playlists/7');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(api.calls).toHaveLength(0); // пока сессия восстанавливается, запрос не уходит
+
+    useAuthStore.getState().setSession(authResponse('restored'));
+    const result = await pending;
+
+    expect(result.data).toEqual({ id: 7 });
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it('если refresh не удался (гость), запрос уходит без токена', async () => {
+    useAuthStore.setState({ status: 'loading', accessToken: null, user: null });
+    const api = mockFetch({ 'GET /api/playlists/7': () => ok({ id: 7 }) });
+
+    const pending = apiFetch('/playlists/7');
+    useAuthStore.getState().clear();
+    await pending;
+
+    expect(api.calls[0]?.headers.get('Authorization')).toBeNull();
+  });
+
+  it('запросы с auth: false (эндпоинты /auth/*) не ждут', async () => {
+    useAuthStore.setState({ status: 'loading', accessToken: null, user: null });
+    const api = mockFetch({ 'POST /api/auth/login': () => ok({}) });
+    await apiFetch('/auth/login', { method: 'POST', auth: false });
+    expect(api.calls).toHaveLength(1);
+  });
+});

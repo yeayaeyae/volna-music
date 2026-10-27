@@ -1,6 +1,6 @@
 import type { ApiError } from '@volna/shared';
 import { refreshSession } from '../auth/refresh';
-import { useAuthStore } from '../auth/authStore';
+import { useAuthStore, waitForSessionRestore } from '../auth/authStore';
 import { ApiRequestError, parseRetryAfter } from './requestError';
 
 export { ApiRequestError } from './requestError';
@@ -35,6 +35,9 @@ export async function apiFetch(path: string, init: ApiFetchInit = {}): Promise<R
       ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
     });
   };
+
+  // стартовый refresh ещё идёт: ждём, чтобы запрос ушёл уже с токеном (W4F-01)
+  if (auth) await waitForSessionRestore();
 
   const usedToken = auth ? useAuthStore.getState().accessToken : null;
   const res = await send(usedToken);

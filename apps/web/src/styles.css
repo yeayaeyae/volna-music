@@ -914,6 +914,16 @@ button:disabled {
   flex: 0 0 30%;
 }
 
+.track-row__album a {
+  display: inline-block;
+  max-width: 100%;
+  min-height: 24px;
+  line-height: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+
 .track-row__dur {
   flex: none;
   min-width: 2.75rem;
@@ -2061,6 +2071,9 @@ button:disabled {
 }
 
 .playlist-card a.playlist-card__title {
+  display: block;
+  min-height: 44px;
+  line-height: 44px;
   overflow: hidden;
   color: var(--text);
   font-weight: 600;
