@@ -55,16 +55,28 @@ export async function getGenreTracks(
   slug: string,
   sort: TrackSort,
   page: number,
+  limit: number = GENRE_PAGE_SIZE,
 ): Promise<Page<TrackDto>> {
-  const qs = new URLSearchParams({ sort, page: String(page), limit: String(GENRE_PAGE_SIZE) });
+  const qs = new URLSearchParams({ sort, page: String(page), limit: String(limit) });
   const { data, meta } = await apiRequest<TrackDto[], PageMeta>(
     `/genres/${encodeURIComponent(slug)}/tracks?${qs}`,
     { auth: false },
   );
   return {
     items: data,
-    meta: meta ?? { page, limit: GENRE_PAGE_SIZE, total: data.length },
+    meta: meta ?? { page, limit, total: data.length },
   };
+}
+
+/** Страница общего списка треков (`GET /tracks`): источник для «Моей волны». */
+export async function getTracksPage(
+  sort: TrackSort,
+  page: number,
+  limit: number,
+): Promise<Page<TrackDto>> {
+  const qs = new URLSearchParams({ sort, page: String(page), limit: String(limit) });
+  const { data, meta } = await apiRequest<TrackDto[], PageMeta>(`/tracks?${qs}`, { auth: false });
+  return { items: data, meta: meta ?? { page, limit, total: data.length } };
 }
 
 export const ARTIST_TRACKS_PAGE_SIZE = 20;

@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { TRACK_SORTS, type TrackSort } from '@volna/shared';
 import { Play } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import { useParams, useSearchParams } from 'react-router';
+import { genreHue } from '../components/catalog/GenreTile';
 import { ApiRequestError } from '../api/requestError';
 import { getGenreTracks } from '../catalog/api';
 import { playCatalogTracks } from '../catalog/playback';
@@ -57,8 +59,11 @@ export function GenrePage() {
 
   return (
     <section className="entity">
-      <h1>{name}</h1>
-      <p className="muted">{countLabel(total, ['трек', 'трека', 'треков'])}</p>
+      <header className="genre-hero" style={{ '--hue': genreHue(slug) } as CSSProperties}>
+        <p className="entity__kind">Жанр</p>
+        <h1>{name}</h1>
+        <p className="genre-hero__count">{countLabel(total, ['трек', 'трека', 'треков'])}</p>
+      </header>
 
       <div className="toolbar">
         <button

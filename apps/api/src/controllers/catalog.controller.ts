@@ -9,6 +9,7 @@ import {
   SEARCH_TYPES,
   tracksQuerySchema,
   type ApiSuccess,
+  type LyricsDto,
   type PageMeta,
   type SearchMeta,
   type TotalMeta,
@@ -16,6 +17,7 @@ import {
 import * as albums from '../services/albums.service.js';
 import * as artists from '../services/artists.service.js';
 import * as genres from '../services/genres.service.js';
+import * as lyrics from '../services/lyrics.service.js';
 import * as home from '../services/home.service.js';
 import * as search from '../services/search.service.js';
 import * as tracks from '../services/tracks.service.js';
@@ -46,6 +48,15 @@ export const listTracks: RequestHandler = async (req, res) => {
 export const getTrack: RequestHandler = async (req, res) => {
   const { id } = idParamSchema.parse(req.params);
   send(res, await tracks.getTrack(id));
+};
+
+/** Текст песни меняется редко: кэш 5 минут (только успешные ответы). */
+export const LYRICS_CACHE_CONTROL = 'public, max-age=300';
+
+export const getTrackLyrics: RequestHandler = async (req, res) => {
+  const { id } = idParamSchema.parse(req.params);
+  const body: ApiSuccess<LyricsDto> = { data: await lyrics.getLyrics(id) };
+  res.set('Cache-Control', LYRICS_CACHE_CONTROL).json(body);
 };
 
 export const listAlbums: RequestHandler = async (req, res) => {

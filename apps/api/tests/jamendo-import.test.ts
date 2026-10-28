@@ -450,6 +450,55 @@ describe('importJamendo: dry-run и сбои', () => {
   });
 });
 
+describe('importJamendo: тексты песен (include=lyrics)', () => {
+  const withLyrics = (lyrics: unknown) => {
+    const body = JSON.parse(page1()) as {
+      results: { id: string; lyrics?: unknown; musicinfo: { lang: string } }[];
+    };
+    const first = body.results.find((r) => r.id === '1848357')!;
+    first.lyrics = lyrics;
+    first.musicinfo.lang = 'EN';
+    return JSON.stringify(body);
+  };
+  const lyricsRows = () =>
+    sequelize.query<{ external_id: string; format: string; source: string; language: string }>(
+      `SELECT t.external_id, l.format, l.source, l.language
+         FROM track_lyrics l JOIN tracks t ON t.id = l.track_id ORDER BY t.external_id`,
+      { type: QueryTypes.SELECT },
+    );
+
+  it('сохраняет текст как plain с source jamendo, пустой и не-строковый текст пропускает', async () => {
+    await runImport(fakeWeb({ 0: withLyrics('First line\nSecond line') }));
+    expect(await lyricsRows()).toEqual([
+      { external_id: '1848357', format: 'plain', source: 'jamendo', language: 'en' },
+    ]);
+
+    await truncateAll(sequelize);
+    await sequelize.query(
+      `INSERT INTO genres (name, slug, created_at, updated_at) VALUES ('Рок','rock',now(),now())`,
+    );
+    await runImport(fakeWeb({ 0: withLyrics({ weird: true }) }));
+    expect(await lyricsRows()).toEqual([]);
+  });
+
+  it('повторный импорт обновляет текст jamendo, но не затирает ручной', async () => {
+    await runImport(fakeWeb({ 0: withLyrics('v1') }));
+    await runImport(fakeWeb({ 0: withLyrics('v2') }));
+    const [row] = await sequelize.query<{ raw: string }>(`SELECT raw FROM track_lyrics`, {
+      type: QueryTypes.SELECT,
+    });
+    expect(row?.raw).toBe('v2');
+
+    await sequelize.query(`UPDATE track_lyrics SET source = 'manual', raw = '[00:01.00]mine'`);
+    await runImport(fakeWeb({ 0: withLyrics('v3') }));
+    const [kept] = await sequelize.query<{ raw: string; source: string }>(
+      `SELECT raw, source FROM track_lyrics`,
+      { type: QueryTypes.SELECT },
+    );
+    expect(kept).toEqual({ raw: '[00:01.00]mine', source: 'manual' });
+  });
+});
+
 describe('вспомогательные функции', () => {
   it('slugify и genreSlugFromTag', () => {
     expect(slugify('Lofi_Lopez')).toBe('lofi-lopez');

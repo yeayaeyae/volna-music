@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
+import { LYRICS_MAX_BYTES } from '@volna/shared';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { BUCKETS } from '../media/storage.js';
 import type { Storage } from '../media/storage-types.js';
@@ -444,6 +445,21 @@ async function writeRows(
      VALUES (:trackId, :artistId, 'main', now()) ON CONFLICT DO NOTHING`,
     { replacements: { trackId, artistId }, transaction },
   );
+
+  // текст песни (include=lyrics) - plain, source 'jamendo'; ручной/демо-текст не затирается
+  if (track.lyrics !== '' && Buffer.byteLength(track.lyrics) <= LYRICS_MAX_BYTES) {
+    await sequelize.query(
+      `INSERT INTO track_lyrics (track_id, format, raw, source, language, created_at, updated_at)
+       VALUES (:trackId, 'plain', :raw, 'jamendo', :language, now(), now())
+       ON CONFLICT (track_id) DO UPDATE
+         SET raw = EXCLUDED.raw, language = EXCLUDED.language, updated_at = now()
+       WHERE track_lyrics.source = 'jamendo'`,
+      {
+        replacements: { trackId, raw: track.lyrics, language: track.lyricsLang || null },
+        transaction,
+      },
+    );
+  }
 
   // жанры: из musicinfo + запрошенный тег; не более трёх на трек
   const slugs = [...new Set([ctx.requestedSlug, ...track.genres.map(genreSlugFromTag)])].slice(

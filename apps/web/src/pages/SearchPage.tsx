@@ -1,10 +1,17 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { SEARCH_MAX_QUERY_LENGTH } from '@volna/shared';
-import { Search as SearchIcon, X } from 'lucide-react';
+import { Play, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
+import type { AlbumDto, ArtistDto } from '@volna/shared';
 import { ApiRequestError } from '../api/requestError';
-import { searchCatalog } from '../catalog/api';
+import { getGenreTracks, searchCatalog } from '../catalog/api';
+import { genresQuery } from '../catalog/queries';
+import { GenreCard } from '../components/catalog/GenreCard';
+import { Link } from '../components/TransitionLink';
+import { ArtistAvatar } from '../components/catalog/ArtistCard';
+import { Cover } from '../components/player/parts';
+import { playAlbumById } from '../catalog/playAlbum';
 import { AlbumCard } from '../components/catalog/AlbumCard';
 import { ArtistCard } from '../components/catalog/ArtistCard';
 import { CatalogTrackList } from '../components/catalog/CatalogTrackList';
@@ -19,6 +26,105 @@ export const SEARCH_DEBOUNCE_MS = 300;
 function badQueryMessage(error: unknown): string | null {
   if (!(error instanceof ApiRequestError) || error.status !== 400) return null;
   return error.details[0]?.message ?? error.message;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim();
+
+type Best = { kind: 'artist'; artist: ArtistDto } | { kind: 'album'; album: AlbumDto };
+
+/**
+ * «Лучший результат»: артист или альбом, чьё название начинается с запроса (артисты в приоритете);
+ * иначе первый артист из выдачи (сервер уже ранжирует с учётом опечаток и транслита). Треки сюда
+ * не попадают: они и так первыми идут списком ниже.
+ */
+export function pickBest(query: string, artists: ArtistDto[], albums: AlbumDto[]): Best | null {
+  const q = norm(query);
+  const a = artists.find((x) => norm(x.name).startsWith(q));
+  if (a) return { kind: 'artist', artist: a };
+  const al = albums.find((x) => norm(x.title).startsWith(q));
+  if (al) return { kind: 'album', album: al };
+  const first = artists[0];
+  return first ? { kind: 'artist', artist: first } : null;
+}
+
+function BestResult({ best }: { best: Best }) {
+  if (best.kind === 'artist') {
+    const a = best.artist;
+    const to = `/artist/${encodeURIComponent(a.slug)}`;
+    return (
+      <section className="best" aria-labelledby="search-best">
+        <h2 id="search-best" className="shelf__title">
+          Лучший результат
+        </h2>
+        <Link to={to} className="best__card best__card--artist">
+          <ArtistAvatar artist={a} className="best__art" />
+          <span className="best__name">{a.name}</span>
+          <span className="best__kind">Артист</span>
+        </Link>
+      </section>
+    );
+  }
+  const al = best.album;
+  return (
+    <section className="best" aria-labelledby="search-best">
+      <h2 id="search-best" className="shelf__title">
+        Лучший результат
+      </h2>
+      <div className="best__card">
+        <Link to={`/album/${al.id}`} className="best__link">
+          <Cover url={al.coverUrl ?? undefined} className="best__art" />
+          <span className="best__name">{al.title}</span>
+          <span className="best__kind">Альбом · {al.artist.name}</span>
+        </Link>
+        <button
+          type="button"
+          className="play-btn best__play"
+          aria-label={`Слушать лучший результат: ${al.title}`}
+          onClick={() => void playAlbumById(al.id)}
+        >
+          <Play size={22} fill="currentColor" aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Обложки для плиток жанров: по одному лёгкому запросу на жанр (6 популярных треков), кэш на 5 минут. */
+const GENRE_COVERS_LIMIT = 6;
+
+function GenreBrowse() {
+  const genres = useQuery(genresQuery());
+  const list = genres.data ?? [];
+  const covers = useQueries({
+    queries: list.map((g) => ({
+      queryKey: ['genre-covers', g.slug],
+      queryFn: () => getGenreTracks(g.slug, 'popular', 1, GENRE_COVERS_LIMIT),
+      staleTime: 5 * 60_000,
+      retry: false,
+    })),
+  });
+  if (list.length === 0) return null;
+  return (
+    <section className="shelf shelf--grid" aria-labelledby="search-genres">
+      <h2 id="search-genres" className="shelf__title">
+        Обзор по жанрам
+      </h2>
+      <ul className="genre-grid stagger">
+        {list.map((g, i) => {
+          const urls = [
+            ...new Set(
+              (covers[i]?.data?.items ?? []).map((t) => t.coverUrl).filter((u): u is string => !!u),
+            ),
+          ];
+          return (
+            <li key={g.id} className={i < 2 ? 'genre-grid__wide' : undefined}>
+              <GenreCard genre={g} covers={urls} index={i} large={i < 2} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 export function SearchPage() {
@@ -112,6 +218,7 @@ export function SearchPage() {
       </form>
 
       {query === '' && <p className="muted">Введите название трека, альбома или имя артиста.</p>}
+      {query === '' && <GenreBrowse />}
 
       {badMessage && (
         <p className="hint hint--error" role="alert">
@@ -145,6 +252,11 @@ export function SearchPage() {
               </p>
             </div>
           )}
+
+          {(() => {
+            const best = pickBest(query, artists, albums);
+            return best ? <BestResult best={best} /> : null;
+          })()}
 
           {tracks.length > 0 && (
             <section aria-labelledby="search-tracks">

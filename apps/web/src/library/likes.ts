@@ -63,17 +63,12 @@ export function useIsLiked(trackId: number): boolean {
  */
 export function useSetLike(trackId: number) {
   const qc = useQueryClient();
-  return useMutation({
+  const mutation = useMutation({
     scope: { id: `like-${trackId}` },
-    mutationFn: (liked: boolean) => (liked ? likeTrack(trackId) : unlikeTrack(trackId)),
-    onMutate: async (liked) => {
-      await qc.cancelQueries({ queryKey: likeKey(trackId) });
-      const previous = qc.getQueryData<boolean>(likeKey(trackId));
-      qc.setQueryData(likeKey(trackId), liked);
-      return { previous };
-    },
-    onError: (error, liked, ctx) => {
-      qc.setQueryData(likeKey(trackId), ctx?.previous ?? !liked);
+    mutationFn: ({ liked }: { liked: boolean; previous: boolean }) =>
+      liked ? likeTrack(trackId) : unlikeTrack(trackId),
+    onError: (error, { previous }) => {
+      qc.setQueryData(likeKey(trackId), previous);
       pushToast(errorMessage(error), 'error');
     },
     onSettled: () => {
@@ -82,4 +77,17 @@ export function useSetLike(trackId: number) {
       void qc.invalidateQueries({ queryKey: ['liked-tracks'], refetchType: 'none' });
     },
   });
+
+  /**
+   * Переключает сердечко. Кэш меняется синхронно в самом клике (по актуальному значению кэша,
+   * а не по отрисованному), поэтому быстрые клики не теряются; запросы идут по очереди (scope).
+   */
+  const toggle = (): boolean => {
+    const previous = qc.getQueryData<boolean>(likeKey(trackId)) === true;
+    const liked = !previous;
+    qc.setQueryData(likeKey(trackId), liked);
+    mutation.mutate({ liked, previous });
+    return liked;
+  };
+  return { toggle };
 }

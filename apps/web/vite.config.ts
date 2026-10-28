@@ -31,12 +31,13 @@ export default defineConfig({
   server: {
     port: 5173,
     // GitHub Codespaces открывает сайт по <имя>-5173.app.github.dev: без этого Vite отвечает 403 «Blocked request»
-    allowedHosts: ['.app.github.dev'],
+    // .trycloudflare.com - временная ссылка с ноутбука (cloudflared tunnel --url http://localhost:5173)
+    allowedHosts: ['.app.github.dev', '.trycloudflare.com'],
     // /api — REST, /media — обложки каталога; браузер видит один origin, cookie refresh-токена работает без CORS
     proxy: { '/api': apiTarget, '/media': apiTarget },
   },
   preview: {
-    allowedHosts: ['.app.github.dev'],
+    allowedHosts: ['.app.github.dev', '.trycloudflare.com'],
     proxy: { '/api': apiTarget, '/media': apiTarget },
   },
   test: {

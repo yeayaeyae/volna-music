@@ -1,4 +1,5 @@
 import { shrinkImage } from '../lib/image';
+import { lyricsFromTags } from './lyrics';
 import { resolveTrackText } from './names';
 
 export const COVER_MAX_SIDE = 512;
@@ -9,6 +10,8 @@ export interface ParsedTrackInfo {
   album: string;
   durationSec?: number;
   cover?: Blob;
+  /** Исходный текст песни из тегов (USLT / SYLT / Vorbis LYRICS / ©lyr), если он есть. */
+  lyrics?: string;
 }
 
 /**
@@ -41,5 +44,6 @@ export async function readTrackInfo(file: File): Promise<ParsedTrackInfo> {
     }
   }
 
-  return { ...text, durationSec, cover };
+  const lyrics = lyricsFromTags(meta.common.lyrics);
+  return { ...text, durationSec, cover, ...(lyrics !== undefined && { lyrics }) };
 }

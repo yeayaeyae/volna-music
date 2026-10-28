@@ -1,0 +1,59 @@
+# Render Blueprint: один Docker web service (API + сайт). База - Neon, файлы - Supabase Storage.
+# Пошаговая инструкция: docs/DEPLOY.md. Секреты (sync: false) вводятся в панели Render при создании.
+services:
+  - type: web
+    name: volna
+    runtime: docker
+    plan: free
+    dockerfilePath: ./infra/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_WEB
+        value: '1'
+      - key: TRUST_PROXY
+        value: '1'
+      # Render сам подставляет адрес сайта в RENDER_EXTERNAL_URL; WEB_ORIGIN и YANDEX_REDIRECT_URI
+      # из него берутся автоматически. Свой домен - задайте WEB_ORIGIN вручную.
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      # --- база (Neon) ---
+      - key: DATABASE_URL
+        sync: false
+      # --- файлы (Supabase Storage, S3-совместимый доступ) ---
+      - key: STORAGE_DRIVER
+        value: s3
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_BUCKET_AUDIO
+        value: audio
+      - key: S3_BUCKET_AUDIO_ORIGINAL
+        value: audio-original
+      - key: S3_BUCKET_COVERS
+        value: covers
+      - key: S3_FORCE_PATH_STYLE
+        value: '1'
+      # --- демо-каталог при каждом старте (идемпотентно, готовые файлы не пересоздаются) ---
+      - key: SEED_ON_START
+        value: '1'
+      # --- первый администратор (по желанию; пустые - сид пропускается) ---
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # --- вход через Яндекс ID (по желанию) ---
+      - key: YANDEX_CLIENT_ID
+        sync: false
+      - key: YANDEX_CLIENT_SECRET
+        sync: false

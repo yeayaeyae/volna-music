@@ -180,3 +180,9 @@ $dc restart nginx      # перечитать конфиг/сертификат
 - Все пользователи делят один лимит запросов - проверьте, что запросы идут через nginx (`TRUST_PROXY=1` задан compose-файлом).
 - Nginx не стартует с ошибкой про `ngx_http_brotli_*`: модуль не установился в образе. Уберите две строки `load_module` и блок `brotli*` в `infra/nginx/nginx.conf` (останется gzip).
 - Пароли Postgres/MinIO применяются при первом создании volume; смена в `.env` позже не изменит уже созданную БД.
+
+---
+
+# Облако без своего сервера (Render + Neon + Supabase)
+
+Образ `infra/render/Dockerfile` и `render.yaml` в корне описывают альтернативу VPS: один контейнер (API + сайт, `SERVE_WEB=1`). Инструкция для владельца: [docs/DEPLOY.md](../docs/DEPLOY.md).

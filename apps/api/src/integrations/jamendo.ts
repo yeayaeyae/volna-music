@@ -46,6 +46,10 @@ export interface JamendoTrack {
   audioDownloadAllowed: boolean;
   shareUrl: string;
   genres: string[];
+  /** текст песни (include=lyrics); пустая строка, если Jamendo его не отдал */
+  lyrics: string;
+  /** язык текста (musicinfo.lang, 2 буквы) или пустая строка */
+  lyricsLang: string;
 }
 
 const text = z
@@ -71,9 +75,11 @@ const rawTrackSchema = z.object({
   audiodownload: text,
   audiodownload_allowed: z.boolean().catch(false),
   shareurl: text,
+  lyrics: z.string().catch(''),
   musicinfo: z
     .object({
       tags: z.object({ genres: z.array(z.string()).catch([]) }).catch({ genres: [] }),
+      lang: z.string().catch(''),
     })
     .nullish()
     .catch(null),
@@ -104,6 +110,8 @@ export function parseJamendoTrack(raw: unknown): JamendoTrack | null {
     audioDownloadAllowed: t.audiodownload_allowed && t.audiodownload.length > 0,
     shareUrl: t.shareurl,
     genres: t.musicinfo?.tags.genres ?? [],
+    lyrics: t.lyrics.trim(),
+    lyricsLang: /^[a-z]{2}$/i.test(t.musicinfo?.lang ?? '') ? t.musicinfo!.lang.toLowerCase() : '',
   };
 }
 
@@ -241,7 +249,7 @@ export class JamendoClient {
       limit: String(Math.min(Math.max(1, query.limit), JAMENDO_MAX_PAGE_SIZE)),
       offset: String(Math.max(0, query.offset)),
       order: query.order ?? 'popularity_total',
-      include: 'musicinfo licenses', // URLSearchParams кодирует пробел как «+», так Jamendo ждёт списки
+      include: 'musicinfo licenses lyrics', // URLSearchParams кодирует пробел как «+», так Jamendo ждёт списки
       audioformat: 'mp32',
       audiodlformat: 'mp32',
       imagesize: '500',

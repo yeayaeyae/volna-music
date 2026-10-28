@@ -20,3 +20,11 @@ e2e/test-results
 docs
 .vscode
 .idea
+
+# личные треки владельца и локальные данные не попадают ни в какой образ
+apps/api/.demo-extra
+**/.demo-extra
+**/.pgdata
+**/.media
+.claude
+*.pptx

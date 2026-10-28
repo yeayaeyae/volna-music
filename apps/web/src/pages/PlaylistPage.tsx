@@ -7,6 +7,7 @@ import { ApiRequestError } from '../api/requestError';
 import { useAuth } from '../auth/useAuth';
 import { playCatalogTracks } from '../catalog/playback';
 import { CatalogTrackList } from '../components/catalog/CatalogTrackList';
+import { PageHero } from '../components/catalog/PageHero';
 import { EntityError, isMissingEntity } from '../components/catalog/NotFound';
 import { Skeleton } from '../components/catalog/QueryState';
 import { PlaylistFormDialog } from '../components/library/PlaylistForm';
@@ -106,7 +107,7 @@ export function PlaylistPage() {
 
   return (
     <article className="entity">
-      <header className="entity__head">
+      <PageHero coverUrl={cover} className="hero--playlist">
         <Cover url={cover} className="cover--hero" />
         <div className="entity__info">
           <p className="entity__kind">
@@ -136,11 +137,12 @@ export function PlaylistPage() {
           <div className="toolbar">
             <button
               type="button"
-              className="btn btn--primary"
+              className="play-btn play-btn--large hero__play"
+              aria-label="Слушать"
               disabled={tracks.length === 0}
               onClick={() => playCatalogTracks(tracks, 0, 'playlist')}
             >
-              <Play size={18} aria-hidden="true" /> Слушать
+              <Play size={30} fill="currentColor" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -162,7 +164,7 @@ export function PlaylistPage() {
             )}
           </div>
         </div>
-      </header>
+      </PageHero>
 
       <p className="visually-hidden" role="status">
         {announce}

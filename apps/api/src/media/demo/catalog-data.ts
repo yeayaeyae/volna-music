@@ -6,6 +6,7 @@ import {
   type SynthSpec,
   type WaveName,
 } from './synth.js';
+import { DEMO_LYRICS, buildDemoLrc } from './lyrics-data.js';
 
 /**
  * Демо-каталог: вымышленные артисты, альбомы и треки (ни совпадений с реальными исполнителями, ни чужого аудио).
@@ -444,7 +445,12 @@ export interface DemoTrack {
   genres: string[];
   playCount: number;
   publishedAt: string;
+  /** для личных треков (extra.ts) spec не используется: аудио берётся из audioFile */
   spec: SynthSpec;
+  /** готовый файл вместо синтеза (личные треки владельца) */
+  audioFile?: string;
+  /** синхронизированный текст (LRC) для караоке; есть не у всех треков */
+  lyrics?: { raw: string; language: string; words: boolean };
 }
 
 export interface DemoAlbum {
@@ -455,6 +461,8 @@ export interface DemoAlbum {
   releaseDate: string;
   coverKey: string;
   hue: number;
+  /** готовая обложка вместо SVG-генерации (встроенная в mp3) */
+  cover?: { bytes: Buffer; contentType: string };
   tracks: DemoTrack[];
 }
 
@@ -500,6 +508,7 @@ export function buildDemoCatalog(): DemoArtist[] {
         };
         const externalId = `demo-t${pad(trackIndex, 3)}`;
         const featSlug = track.feat;
+        const lyricsDef = DEMO_LYRICS[`${artist.slug}/${track.title}`];
         return {
           externalId,
           title: track.title,
@@ -514,6 +523,15 @@ export function buildDemoCatalog(): DemoArtist[] {
           playCount: Math.floor(mulberry32(seed ^ 0x9e3779b9)() * 5000),
           publishedAt: `${album.releaseDate}T10:00:00.000Z`,
           spec,
+          ...(lyricsDef
+            ? {
+                lyrics: {
+                  raw: buildDemoLrc(lyricsDef, track.title, artist.name, durationSec),
+                  language: lyricsDef.language,
+                  words: lyricsDef.words,
+                },
+              }
+            : {}),
         };
       });
       return {

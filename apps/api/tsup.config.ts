@@ -1,7 +1,8 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/server.ts'],
+  // server - API; bootstrap - миграции и сиды для prod-образа (без sequelize-cli и tsx)
+  entry: ['src/server.ts', 'src/bootstrap.ts'],
   format: ['esm'],
   target: 'node22',
   platform: 'node',

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { queryClient } from '../queryClient';
 import { usePlayerStore } from '../player/playerStore';
 import type { PlayerTrack } from '../player/types';
 import { pushToast } from '../toast/toastStore';
@@ -7,10 +8,13 @@ import {
   clearAllRecords,
   deleteTrackRecord,
   listCovers,
+  getStoredLyrics,
   listTrackRecords,
+  putLyrics,
   type LocalTrackRecord,
 } from './db';
 import { importFiles, type ImportReport } from './importer';
+import { parseStoredLyrics } from './lyrics';
 
 export interface StorageUsage {
   usage: number;
@@ -49,8 +53,12 @@ export function toPlayerTrack(record: LocalTrackRecord, coverUrl?: string): Play
     source: 'local',
     // object URL освобождает плеер при смене трека
     getSrc: async () => URL.createObjectURL(await readAudio(record)),
+    getLyrics: async () => parseStoredLyrics(await getStoredLyrics(record.id)),
   };
 }
+
+/** Ключ запроса текста локального трека (TanStack Query); id - без префикса `local:`. */
+export const localLyricsKey = (recordId: string) => ['local-lyrics', recordId] as const;
 
 /** Просит браузер не вычищать хранилище; результат кладёт в стор (null — API недоступен). */
 async function requestPersist(): Promise<void> {
@@ -105,6 +113,11 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
     try {
       const report = await importFiles(files, {
         knownFingerprints: new Set(get().tracks.map((t) => t.fingerprint)),
+        existingTracks: get().tracks,
+        onLyricsAttached: async (trackId, lyrics) => {
+          await putLyrics(trackId, lyrics);
+          await queryClient.invalidateQueries({ queryKey: localLyricsKey(trackId) });
+        },
         onProgress: (done, total, current) => set({ importing: { done, total, current } }),
         onAdded: (record, cover) =>
           set((s) => ({

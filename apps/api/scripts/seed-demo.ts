@@ -32,7 +32,7 @@ async function main(): Promise<void> {
   });
   console.log(
     `Готово за ${Math.round((Date.now() - started) / 1000)} с: артистов ${report.artists}, альбомов ${report.albums}, ` +
-      `треков ${report.tracks}; аудио создано ${report.audioGenerated}, пропущено ${report.audioSkipped}; обложек ${report.coversWritten}`,
+      `треков ${report.tracks}, текстов ${report.lyrics}; аудио создано ${report.audioGenerated}, пропущено ${report.audioSkipped}; обложек ${report.coversWritten}`,
   );
 }
 

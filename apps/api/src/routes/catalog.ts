@@ -11,6 +11,7 @@ export function createCatalogRouter(): Router {
 
   router.get('/tracks', controller.listTracks);
   router.get('/tracks/:id', controller.getTrack);
+  router.get('/tracks/:id/lyrics', controller.getTrackLyrics);
   router.get('/albums', controller.listAlbums);
   router.get('/albums/:id', controller.getAlbum);
   router.get('/artists', controller.listArtists);

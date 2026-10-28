@@ -1,6 +1,6 @@
 import type { AlbumDto } from '@volna/shared';
 import { Play } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link } from '../TransitionLink';
 import { playAlbumById } from '../../catalog/playAlbum';
 import { Cover } from '../player/parts';
 

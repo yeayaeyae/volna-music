@@ -28,7 +28,7 @@ export function Skeleton({
   count = 6,
   label = 'Загрузка…',
 }: {
-  kind: 'cards' | 'rows' | 'tiles';
+  kind: 'cards' | 'rows' | 'tiles' | 'hero';
   count?: number;
   label?: string;
 }) {

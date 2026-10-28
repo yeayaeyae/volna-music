@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import type { AlbumTypeDto } from '@volna/shared';
 import { Play, Shuffle } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
+import { Link } from '../components/TransitionLink';
 import { ApiRequestError } from '../api/requestError';
 import { playCatalogTracks } from '../catalog/playback';
 import { albumQuery } from '../catalog/queries';
 import { CatalogTrackList } from '../components/catalog/CatalogTrackList';
+import { PageHero } from '../components/catalog/PageHero';
 import { EntityError, isMissingEntity } from '../components/catalog/NotFound';
 import { Skeleton } from '../components/catalog/QueryState';
 import { Cover } from '../components/player/parts';
@@ -46,7 +48,7 @@ export function AlbumPage() {
 
   return (
     <article className="entity">
-      <header className="entity__head">
+      <PageHero coverUrl={a.coverUrl} className="hero--album">
         <Cover url={a.coverUrl ?? undefined} className="cover--hero" />
         <div className="entity__info">
           <p className="entity__kind">{TYPE_LABEL[a.type]}</p>
@@ -62,11 +64,12 @@ export function AlbumPage() {
           <div className="toolbar">
             <button
               type="button"
-              className="btn btn--primary"
+              className="play-btn play-btn--large hero__play"
+              aria-label="Слушать"
               disabled={a.tracks.length === 0}
               onClick={() => playCatalogTracks(a.tracks, 0, 'album')}
             >
-              <Play size={18} aria-hidden="true" /> Слушать
+              <Play size={30} fill="currentColor" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -78,7 +81,7 @@ export function AlbumPage() {
             </button>
           </div>
         </div>
-      </header>
+      </PageHero>
 
       <CatalogTrackList
         tracks={a.tracks}

@@ -1,7 +1,9 @@
+import { readFile } from 'node:fs/promises';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { BUCKETS } from '../storage.js';
 import type { Storage } from '../storage-types.js';
 import { buildDemoCatalog, type DemoArtist } from './catalog-data.js';
+import { loadExtraCatalog } from './extra.js';
 import { renderCoverSvg } from './cover-svg.js';
 import { encodeMp3 } from './mp3.js';
 import { SAMPLE_RATE, synthTrack } from './synth.js';
@@ -14,19 +16,25 @@ export interface DemoSeedOptions {
   regenerate?: boolean;
   /** подмножество каталога (тесты); по умолчанию весь демо-каталог */
   catalog?: DemoArtist[];
+  /**
+   * Явное разрешение запуска в production (публичная демо-витрина, SEED_ON_START=1 в infra/render).
+   * Без него в production сид бросает ошибку. Пользователей и пароли сид не создаёт.
+   */
+  allowProduction?: boolean;
 }
 
 export interface DemoSeedReport {
   artists: number;
   albums: number;
   tracks: number;
+  lyrics: number;
   audioGenerated: number;
   audioSkipped: number;
   coversWritten: number;
 }
 
-function assertNotProduction(): void {
-  if (process.env.NODE_ENV === 'production') {
+function assertNotProduction(allowProduction = false): void {
+  if (process.env.NODE_ENV === 'production' && !allowProduction) {
     throw new Error('Демо-каталог нельзя создавать в production');
   }
 }
@@ -42,14 +50,21 @@ export function renderDemoMp3(spec: Parameters<typeof synthTrack>[0]): Buffer {
  * (source, external_id), готовые аудиофайлы не пересоздаются, play_count существующих треков не сбрасывается.
  */
 export async function seedDemoCatalog(options: DemoSeedOptions): Promise<DemoSeedReport> {
-  assertNotProduction();
+  assertNotProduction(options.allowProduction);
   const { sequelize, storage, regenerate = false } = options;
   const log = options.log ?? (() => undefined);
-  const catalog = options.catalog ?? buildDemoCatalog();
+  let catalog = options.catalog;
+  if (!catalog) {
+    // личные треки владельца (apps/api/.demo-extra): нет манифеста или файлов - шаг пропускается
+    const extra = await loadExtraCatalog();
+    for (const note of extra.notes) log(note);
+    catalog = [...buildDemoCatalog(), ...extra.catalog];
+  }
   const report: DemoSeedReport = {
     artists: 0,
     albums: 0,
     tracks: 0,
+    lyrics: 0,
     audioGenerated: 0,
     audioSkipped: 0,
     coversWritten: 0,
@@ -60,8 +75,17 @@ export async function seedDemoCatalog(options: DemoSeedOptions): Promise<DemoSee
   // 1. файлы (долгая часть) - до транзакции в БД
   for (const artist of catalog) {
     for (const album of artist.albums) {
-      const svg = renderCoverSvg({ title: album.title, artist: artist.name, hue: album.hue });
-      await storage.put(BUCKETS.covers, album.coverKey, svg, 'image/svg+xml');
+      if (album.cover) {
+        await storage.put(
+          BUCKETS.covers,
+          album.coverKey,
+          album.cover.bytes,
+          album.cover.contentType,
+        );
+      } else {
+        const svg = renderCoverSvg({ title: album.title, artist: artist.name, hue: album.hue });
+        await storage.put(BUCKETS.covers, album.coverKey, svg, 'image/svg+xml');
+      }
       report.coversWritten += 1;
 
       for (const track of album.tracks) {
@@ -69,7 +93,7 @@ export async function seedDemoCatalog(options: DemoSeedOptions): Promise<DemoSee
           report.audioSkipped += 1;
           continue;
         }
-        const mp3 = renderDemoMp3(track.spec);
+        const mp3 = track.audioFile ? await readFile(track.audioFile) : renderDemoMp3(track.spec);
         await storage.put(BUCKETS.audio, track.audioKey, mp3, 'audio/mpeg');
         report.audioGenerated += 1;
         log(
@@ -182,6 +206,21 @@ export async function seedDemoCatalog(options: DemoSeedOptions): Promise<DemoSee
              VALUES (:trackId, :artistId, 'main', now()) ON CONFLICT DO NOTHING`,
             { replacements: { trackId, artistId }, transaction },
           );
+          if (track.lyrics) {
+            // тексты с другим source (manual, jamendo) демо-сид не перезаписывает
+            await sequelize.query(
+              `INSERT INTO track_lyrics (track_id, format, raw, source, language, created_at, updated_at)
+               VALUES (:trackId, 'lrc', :raw, 'demo', :language, now(), now())
+               ON CONFLICT (track_id) DO UPDATE
+                 SET raw = EXCLUDED.raw, language = EXCLUDED.language, updated_at = now()
+               WHERE track_lyrics.source = 'demo'`,
+              {
+                replacements: { trackId, raw: track.lyrics.raw, language: track.lyrics.language },
+                transaction,
+              },
+            );
+            report.lyrics += 1;
+          }
           for (const featSlug of track.featArtistSlugs) {
             const featId = artistIds.get(featSlug);
             if (featId === undefined) throw new Error(`Нет гостевого артиста ${featSlug}`);
@@ -214,7 +253,7 @@ export async function removeDemoCatalog(options: {
 }): Promise<{ tracks: number }> {
   assertNotProduction();
   const { sequelize, storage } = options;
-  const catalog = options.catalog ?? buildDemoCatalog();
+  const catalog = options.catalog ?? [...buildDemoCatalog(), ...(await loadExtraCatalog()).catalog];
 
   const removed = await sequelize.transaction(async (transaction) => {
     const [, tracksMeta] = await sequelize.query(

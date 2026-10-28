@@ -1,10 +1,13 @@
+import type { ParsedLyrics } from '@volna/shared';
+
 export type RepeatMode = 'off' | 'all' | 'one';
 
 /**
  * Откуда запущено воспроизведение. Уходит в `POST /tracks/:id/listen` как `source`
  * (если сервер знает такое значение; см. catalog/listenSource.ts).
  */
-export type PlayContext = 'wave' | 'playlist' | 'album' | 'search' | 'artist' | 'genre' | 'home' | 'collection' | 'history';
+export type PlayContext =
+  'wave' | 'playlist' | 'album' | 'search' | 'artist' | 'genre' | 'home' | 'collection' | 'history';
 
 /** Сведения о треке каталога (source: 'remote'). */
 export interface RemoteTrackInfo {
@@ -32,6 +35,8 @@ export interface PlayerTrack {
   getSrc: () => Promise<string>;
   /** Только для remote. */
   remote?: RemoteTrackInfo;
+  /** Только для local: текст песни из тегов или парного .lrc (null - текста нет). */
+  getLyrics?: () => Promise<ParsedLyrics | null>;
   /** Ссылка из getSrc ещё действительна (нет — перед play перезапрашиваем). Без метода считается вечной. */
   isSrcFresh?: () => boolean;
   /** Забыть закэшированную ссылку (после ошибки загрузки). */

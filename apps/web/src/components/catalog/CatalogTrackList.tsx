@@ -16,6 +16,8 @@ interface Props {
   numbered?: boolean;
   /** Не показывать альбом (страница самого альбома). */
   hideAlbum?: boolean;
+  /** Цифра места (1, 2, 3…) слева от обложки: чарты, популярные треки. */
+  ranked?: boolean;
   label?: string;
   /** Ключи строк, если один трек может встретиться дважды (история, записи плейлиста). По умолчанию id трека. */
   keys?: readonly (string | number)[];
@@ -30,6 +32,7 @@ export function CatalogTrackList({
   context,
   numbered,
   hideAlbum,
+  ranked,
   label,
   keys,
   renderActions,
@@ -42,7 +45,7 @@ export function CatalogTrackList({
   useLikeStates(tracks.map((t) => t.id));
 
   return (
-    <ul className="track-list" aria-label={label}>
+    <ul className={`track-list${ranked ? ' track-list--ranked' : ''}`} aria-label={label}>
       {tracks.map((t, i) => {
         const isCurrent = currentId === `remote:${t.id}`;
         const albumLink =
@@ -59,6 +62,7 @@ export function CatalogTrackList({
             albumInline={albumLink}
             durationSec={t.durationSec}
             coverUrl={t.coverUrl ?? undefined}
+            rank={ranked ? i + 1 : undefined}
             number={numbered ? (t.trackNumber ?? i + 1) : undefined}
             trackId={t.id}
             className={rowClassName}

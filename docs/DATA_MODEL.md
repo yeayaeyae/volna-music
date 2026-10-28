@@ -20,6 +20,7 @@ erDiagram
   TRACKS ||--o{ PLAYLIST_TRACKS : ""
   TRACKS ||--o{ COMMENTS : ""
   TRACKS ||--o{ REPOSTS : ""
+  TRACKS ||--o| TRACK_LYRICS : "текст"
 ```
 
 ## Общие соглашения
@@ -48,6 +49,7 @@ erDiagram
 | saved_albums / saved_playlists | user_id FK, album_id / playlist_id FK, created_at; PK по паре                                                                                                                                                                                                                                                                                                                                   |
 | follows                        | follower_id FK → users, artist_id FK → artists, created_at; PK (follower_id, artist_id). Подписка на пользователя-артиста = подписка на его профиль артиста                                                                                                                                                                                                                                     |
 | listens                        | id, user_id FK, track_id FK, listened_at, seconds_played, source (`wave` / `playlist` / `album` / `artist` / `genre` / `search` / `home` / `collection` / `history`)                                                                                                                                                                                                                                                       |
+| track_lyrics                   | track_id PK/FK → tracks, format (`lrc` / `plain`), raw (исходный текст LRC или plain, не пуст, до 64 КБ), source (`manual` / `jamendo` / `demo`), language (null), created_at, updated_at. Парсинг в строки и слова — при чтении (`packages/shared/src/lyrics.ts`) |
 | comments                       | id, user_id FK, track_id FK, body (до 2000), timestamp_sec (комментарий к моменту трека, как в SoundCloud), status (`visible` / `hidden`), created_at, updated_at                                                                                                                                                                                                                               |
 | reposts                        | user_id FK, track_id FK, created_at; PK (user_id, track_id)                                                                                                                                                                                                                                                                                                                                     |
 | reports                        | id, reporter_id FK, target_type (`track` / `comment` / `user` / `artist` / `album` / `playlist`), target_id (полиморфная ссылка, без FK), reason, status (`open` / `resolved` / `dismissed`), created_at, updated_at                                                                                                                                                                            |
@@ -56,6 +58,7 @@ erDiagram
 
 | Связь                                                                                                                                                                            | Поведение                          |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| track_lyrics → tracks | CASCADE |
 | refresh_tokens, playlists, likes, saved\_\*, follows, listens, comments, reposts, reports → users                                                                                | CASCADE                            |
 | refresh_tokens.replaced_by_id, artists.user_id, tracks.album_id                                                                                                                  | SET NULL                           |
 | albums.artist_id, track_artists.artist_id → artists                                                                                                                              | RESTRICT (артисты удаляются мягко) |
@@ -108,6 +111,86 @@ WHERE status = 'published' AND (search_vector @@ plainto_tsquery('russian', :q) 
 - **Плейлисты** — `playlist_tracks.position` всегда плотный `0…n-1`. Любое изменение состава или порядка идёт в транзакции под `SELECT … FOR UPDATE` строки `playlists`; при удалении записи позиции выше сдвигаются на 1 (отложенный UNIQUE допускает промежуточные пересечения). Наружу отдаётся `playlist_tracks.id` (entryId), позиции — только порядком массива. Записи со скрытыми (невидимыми по правилам каталога) треками остаются в БД, но не отдаются и не входят в `trackCount`; при перестановке они уходят в конец. Лимиты: 200 плейлистов на пользователя (проверка под блокировкой строки `users`), 1000 записей в плейлисте (учитываются и скрытые).
 - **История** — `listens`; схлопывание подряд идущих прослушиваний одного трека делается при чтении (оконные функции над видимыми треками пользователя), в таблице хранятся все записи. Индекс `listens (user_id, listened_at DESC)` обслуживает выборку.
 
+## Саундтрек: галактика, гео-память, тайники (черновик, неделя 6–7)
+
+Контракт: [API.md](API.md), раздел «Саундтрек»; концепция: [FEATURE_SOUNDTRACK.md](FEATURE_SOUNDTRACK.md). Миграции ещё не созданы.
+
+```mermaid
+erDiagram
+  USERS ||--o| USER_GEO_SETTINGS : настройка
+  USERS ||--o{ GEO_HOME_ZONES : "домашние зоны"
+  LISTENS ||--o| LISTEN_GEO : "место (если разрешено)"
+  USERS ||--o{ MUSIC_CACHES : прячет
+  TRACKS ||--o{ MUSIC_CACHES : содержится
+  MUSIC_CACHES ||--o{ CACHE_FINDS : "журнал нашедших"
+  USERS ||--o{ CACHE_FINDS : находит
+  USERS ||--o{ CACHE_OPEN_ATTEMPTS : пытается
+```
+
+Галактика новых таблиц не требует: считается запросами по `listens`, `likes`, `playlist_tracks`, `track_genres`.
+
+| Таблица | Ключевые поля |
+| --- | --- |
+| user_geo_settings | user_id PK/FK, enabled (по умолчанию `false`), precision_level (`precise` / `approx`, по умолчанию `precise`), consent_version (null), consent_at (null), created_at, updated_at. CHECK: `enabled = false OR (consent_version IS NOT NULL AND consent_at IS NOT NULL)`. Строки нет = «выключено» |
+| geo_home_zones | id, user_id FK, geohash (varchar 7), lat, lng (центр ячейки), radius_m (CHECK 200…1000), created_at. Не более 5 на пользователя (проверка в транзакции) |
+| listen_geo | listen_id PK/FK → listens, user_id FK, track_id FK (денормализация), listened_at (денормализация), geohash (varchar 6 или 7, CHECK длины), lat, lng (NUMERIC(9,6), центр ячейки geohash), created_at. Исходные координаты и `accuracy` **не хранятся** |
+| music_caches | id, author_id FK → users, track_id FK → tracks, message (varchar 280, может быть пустым), lat, lng (NUMERIC(9,6), точные; **не отдаются никому, кроме автора**), geohash (varchar 7, точный, для проверки близости), public_lat, public_lng (смещённые, для карты), public_geohash (varchar 6), is_anonymous, mode (`once` / `multi`), status (`active` / `found` / `expired` / `hidden` / `removed`), hidden_reason (null), expires_at, share_code (unique), finds_count (>= 0), created_at, updated_at |
+| cache_finds | id, cache_id FK, user_id FK, found_at, distance_m (SMALLINT); unique (cache_id, user_id). Координаты нашедшего не хранятся |
+| cache_open_attempts | id, user_id FK, cache_id FK (null), lat, lng (положение попытки, нужно для проверки скорости), accuracy_m, result (код результата), created_at. Хранится 7 дней, затем удаляется заданием по расписанию |
+
+Изменения существующих таблиц:
+
+- `listens.source` CHECK: добавить `place`.
+- `reports.target_type` CHECK: добавить `cache`.
+- `users.referred_by_cache_id` — FK → music_caches, SET NULL, nullable (Could, для статистики ссылок-приглашений).
+
+### ON DELETE
+
+| Связь | Поведение |
+| --- | --- |
+| user_geo_settings, geo_home_zones, listen_geo (user_id) → users | CASCADE |
+| listen_geo.listen_id → listens, listen_geo.track_id → tracks | CASCADE |
+| music_caches.author_id → users | CASCADE (удаление аккаунта удаляет его тайники и журналы) |
+| music_caches.track_id → tracks | CASCADE (трек физически удалён; мягкая невидимость трека обрабатывается в приложении: `track: null`) |
+| cache_finds, cache_open_attempts → users / music_caches | CASCADE |
+
+### Индексы
+
+| Назначение | Индекс |
+| --- | --- |
+| Карта гео-памяти по bbox | `listen_geo (user_id, geohash varchar_pattern_ops)` — префиксный поиск `geohash LIKE 'ucfv%'` |
+| Период, места «когда» | `listen_geo (user_id, listened_at DESC)` |
+| Треки места | `listen_geo (user_id, geohash varchar_pattern_ops, track_id)` (покрывающий, если понадобится) |
+| Домашние зоны | `geo_home_zones (user_id)` |
+| Карта тайников по bbox | `music_caches (public_geohash varchar_pattern_ops) WHERE status = 'active'` + `(public_lat, public_lng) WHERE status = 'active'` для точной фильтрации |
+| Проверка близости | `music_caches (geohash varchar_pattern_ops) WHERE status = 'active'`; не нужна для открытия по `:id` (расстояние считается по загруженной строке) |
+| Свои тайники, лимиты | `music_caches (author_id, created_at DESC)` |
+| Срок жизни | `music_caches (expires_at) WHERE status = 'active'` (для задания, переводящего в `expired`) |
+| Ссылки | unique `music_caches (share_code)` |
+| Журнал | unique `cache_finds (cache_id, user_id)`, `cache_finds (cache_id, found_at DESC)` |
+| Скорость и лимиты попыток | `cache_open_attempts (user_id, created_at DESC)`, `(cache_id, user_id, created_at DESC)` |
+| Галактика | достаточно `listens (user_id, listened_at DESC)`; при медленных запросах добавить `listens (user_id, track_id)` |
+
+### Геопоиск по bbox без PostGIS
+
+1. Клиент передаёт `bbox` и `zoom`. Сервер выбирает длину префикса `N` (4–7) и перечисляет ячейки geohash длины `N`, покрывающие bbox (не более 64; иначе уменьшает `N`).
+2. Запрос: `WHERE user_id = :u AND geohash LIKE ANY (ARRAY['ucfv%', …])` — использует btree `varchar_pattern_ops`. Для карты тайников дополнительно точный фильтр `public_lat BETWEEN … AND public_lng BETWEEN …`.
+3. Кластеры: `GROUP BY left(geohash, N)` с `count(*)`, `count(DISTINCT track_id)`, `max(listened_at)`; `lat/lng` кластера — среднее центров ячеек.
+4. Близость для тайников: расстояние гаверсинуса считается в приложении по точной позиции одной строки; при поиске кандидатов используется ячейка и 8 соседних (граница ячейки не должна «обрезать» окрестность).
+5. Не поддерживается: bbox через антимеридиан, полюса, KNN. Когда это понадобится (миллионы тайников, полигоны запретных зон) — включить PostGIS: lat/lng уже хранятся, миграция добавляет `geography(Point)` и GiST.
+
+Обоснование отказа от PostGIS: объёмы малые, нужны только точки/прямоугольники/расстояние ≤ 50 м; PostGIS усложняет образ Docker, бэкапы и миграции; логика проще тестируется на чистом SQL и юнит-тестах.
+
+### Правила
+
+- Строка `user_geo_settings` создаётся при первом `PUT`; её отсутствие трактуется как `enabled = false`.
+- `listen_geo` создаётся только в одной транзакции с `listens` и только при `counted` и `enabled = true`. Геозаписи удаляются независимо от `listens` («стереть всё» не трогает историю и `play_count`).
+- `listen_geo` хранится, пока пользователь сам не удалит (автоочистки по сроку нет — решение владельца). Автоочистка только у `cache_open_attempts`: записи старше 7 дней удаляются заданием по расписанию.
+- Статус тайника меняется только транзакционно с блокировкой строки (`SELECT … FOR UPDATE`); открытие `once` — ровно один победитель.
+- `message` проходит те же проверки управляющих символов, что и `description` плейлиста, плюс запрет ссылок.
+- Точная позиция (`lat`, `lng`, `geohash`) тайника исключена из `defaultScope` модели и сериализации публичных DTO; отдаётся только `CacheOwnerDto`.
+- Секрет смещения публичной точки (`CACHE_PUBLIC_OFFSET_SECRET`) — в `.env`; смена секрета меняет публичные точки существующих тайников, поэтому `public_lat/public_lng` хранятся в таблице, а не вычисляются на лету.
+
 ## Миграции и сиды
 
 | Файл                                       | Содержимое                                                                                           |
@@ -119,5 +202,8 @@ WHERE status = 'published' AND (search_vector @@ plainto_tsquery('russian', :q) 
 | `20261027000001-track-audio-url.cjs`       | `tracks.audio_url`, CHECK опубликованного трека: `audio_key` или `audio_url`                         |
 | `20261027000002-listen-sources.cjs`        | CHECK `listens.source`: добавлены `artist`, `genre`, `home` (down переводит их в `album` / `search`) |
 | `20261028000001-listen-sources-collection-history.cjs` | CHECK `listens.source`: добавлены `collection` (вкладка «Треки» коллекции), `history` (вкладка «История»); down переводит их в `home` |
+| `20261028000002-track-lyrics.cjs` | таблица `track_lyrics` (тексты песен для караоке) |
+| *(план, неделя 6–7)* `…-geo-memory.cjs` | user_geo_settings, geo_home_zones, listen_geo, CHECK `listens.source` + `place` |
+| *(план, неделя 7)* `…-music-caches.cjs` | music_caches, cache_finds, cache_open_attempts, CHECK `reports.target_type` + `cache` |
 
-Сиды (`apps/api/seeders`): 15 жанров с русскими названиями; dev-пользователи admin / moderator / artist / listener (`<username>@volna.local`, пароль из `SEED_USER_PASSWORD` в `.env`, в production не выполняется); демо-каталог `20261027000001-demo-catalog.cjs` (12 артистов, 16 альбомов, 60 треков с синтезированным аудио, `source = local`, `external_id = demo-…`, лицензия «CC0 (demo)»; `npm run seed:demo`, в production не выполняется).
+Сиды (`apps/api/seeders`): 15 жанров с русскими названиями; dev-пользователи admin / moderator / artist / listener (`<username>@volna.local`, пароль из `SEED_USER_PASSWORD` в `.env`, в production не выполняется); демо-каталог `20261027000001-demo-catalog.cjs` (12 артистов, 16 альбомов, 60 треков с синтезированным аудио и 12 синхронизированными текстами в `track_lyrics`, `source = local`, `external_id = demo-…`, лицензия «CC0 (demo)»; `npm run seed:demo`, в production не выполняется).

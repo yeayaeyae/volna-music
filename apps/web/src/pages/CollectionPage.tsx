@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { PlaylistDto, TrackDto } from '@volna/shared';
-import { Play, Plus, Shuffle } from 'lucide-react';
+import { Heart, Play, Plus, Shuffle } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
+import { Link } from '../components/TransitionLink';
 import { RequireAuth } from '../auth/RequireAuth';
 import { playCatalogTracks } from '../catalog/playback';
 import { CatalogTrackList } from '../components/catalog/CatalogTrackList';
@@ -87,6 +88,24 @@ function CollectionContent() {
   return (
     <section className="entity">
       <h1>Моя коллекция</h1>
+
+      <button
+        type="button"
+        className={`liked-card${tab === 'tracks' ? ' liked-card--active' : ''}`}
+        onClick={() => select('tracks')}
+      >
+        <span className="liked-card__icon" aria-hidden="true">
+          <Heart size={28} fill="currentColor" />
+        </span>
+        <span className="liked-card__text">
+          <span className="liked-card__title">Любимые треки</span>
+          <span className="liked-card__sub">
+            {collection.data
+              ? countLabel(collection.data.tracks.total, ['трек', 'трека', 'треков'])
+              : 'Всё, что вам нравится'}
+          </span>
+        </span>
+      </button>
 
       <div className="tabs" role="tablist" aria-label="Разделы коллекции" onKeyDown={onKeyDown}>
         {TABS.map((t) => (
@@ -197,7 +216,7 @@ function PlaylistsTab() {
         </div>
       )}
       {items.length > 0 && (
-        <ul className="playlist-grid" aria-label="Мои плейлисты">
+        <ul className="playlist-grid stagger" aria-label="Мои плейлисты">
           {items.map((p) => (
             <PlaylistCard key={p.id} playlist={p} />
           ))}

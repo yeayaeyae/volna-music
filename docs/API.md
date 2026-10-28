@@ -8,6 +8,7 @@
 | Auth       | `POST /auth/register` · `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` · `GET /auth/yandex/url` · `POST /auth/yandex/callback` · `GET /auth/me`                         | Вход по email и через Яндекс ID      |
 | Search     | `GET /search?q=&type=track,album,artist` (playlist - с недели 5), `GET /home`                                                                                                            | Единый поиск                         |
 | Tracks     | `GET /tracks` · `GET /tracks/:id` · `GET /tracks/:id/stream-url` · `GET /tracks/:id/stream` · `POST /tracks/:id/listen` · `GET /media/covers/:key`                                       | Каталог и стриминг                   |
+| Lyrics     | `GET /tracks/:id/lyrics` (строки и слова для караоке, публичный)                                                                                                                        | Текст песни                          |
 | Albums     | `GET /albums` · `GET /albums/:id` · `POST/PATCH/DELETE /albums` (артист)                                                                                                                 | Альбомы                              |
 | Artists    | `GET /artists` · `GET /artists/:slug` · `GET /artists/:slug/tracks` · `POST/DELETE /artists/:id/follow`                                                                                  | Страницы артистов, подписки          |
 | Genres     | `GET /genres` · `GET /genres/:slug/tracks`                                                                                                                                               | Жанры                                |
@@ -18,6 +19,9 @@
 | Uploads    | `POST /uploads` (multipart) · `GET /uploads/:id/status`                                                                                                                                  | Загрузка треков артистом             |
 | Moderation | `GET /admin/moderation` · `POST /admin/tracks/:id/approve` · `POST /admin/tracks/:id/reject` · `GET /admin/reports`                                                                      | Модерация                            |
 | Admin      | `POST /admin/import/jamendo` · `GET /admin/users` · `PATCH /admin/users/:id` · `GET /admin/stats`                                                                                        | Администрирование                    |
+| Galaxy (черновик) | `GET /me/galaxy` | Галактика коллекции |
+| Geo-memory (черновик) | `GET/PUT /me/geo-memory/settings` · `GET /me/geo-memory` · `GET /me/geo-memory/places/:geohash/tracks` · `POST /me/geo-memory/nearby` · `GET /me/geo-memory/export` · `DELETE /me/geo-memory` · `geo?` в `POST /tracks/:id/listen` | Гео-память |
+| Caches (черновик) | `POST /caches` · `GET /caches?bbox=` · `GET /caches/mine` · `GET /caches/by-code/:code` · `POST /caches/:id/open` · `GET /caches/:id/finds` · `DELETE /caches/:id` · `POST /caches/:id/report` · `POST /admin/caches/:id/hide\|restore` | Музыкальные тайники |
 | Health     | `GET /health`                                                                                                                                                                            | Доступность API, БД и MinIO          |
 
 ---
@@ -528,6 +532,57 @@
 
 ---
 
+## Lyrics: текст песни (караоке)
+
+Типы и zod-схемы — `packages/shared/src/lyrics.ts`. Текст хранится в БД в исходном виде (LRC или plain, таблица `track_lyrics`), сервер сам разбирает его в структуру; клиент получает готовые строки и слова. Тот же парсер (`parseLrc`, `parseLyrics`) экспортируется из `@volna/shared` для локальных `.lrc`-файлов на фронте.
+
+### GET /api/tracks/:id/lyrics
+
+Публичный (токен не нужен). Ответ `200`:
+
+```json
+{
+  "data": {
+    "format": "lrc",
+    "source": "demo",
+    "language": "ru",
+    "lines": [
+      {
+        "startMs": 4200,
+        "endMs": 8100,
+        "text": "Ветер уносит снег",
+        "words": [
+          { "startMs": 4200, "text": "Ветер " },
+          { "startMs": 4900, "text": "уносит " },
+          { "startMs": 5700, "text": "снег" }
+        ]
+      },
+      { "startMs": 8100, "endMs": 8600, "text": "" }
+    ]
+  }
+}
+```
+
+| Поле                | Значение                                                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`            | `lrc` — есть таймкоды; `plain` — просто текст без времени                                                                                                     |
+| `source`            | `manual` · `jamendo` · `demo`                                                                                                                                 |
+| `language`          | код языка (`ru`, `en`, ...); поле отсутствует, если язык неизвестен                                                                                           |
+| `lines[].startMs`   | начало строки, мс от начала трека (у `plain` всегда `0`)                                                                                                      |
+| `lines[].endMs`     | начало следующей строки с большим временем; `null` у последней строки и у всех строк `plain`                                                                  |
+| `lines[].text`      | текст строки; пустая строка `""` — пауза (в `plain` — разрыв между куплетами)                                                                                 |
+| `lines[].words`     | необязательное: пословная разметка (Enhanced LRC). Есть только у строк, где она задана; `words.map(w => w.text).join('') === text`, пробел между словами входит в `text` предыдущего слова |
+
+Правила:
+
+- Строки отсортированы по `startMs`. Времена слов не убывают и не раньше `startMs` строки.
+- Нет трека, трек невиден по правилам каталога (раздел «Правила видимости»), у трека нет текста (или в нём нет ни одной непустой строки) → 404 `NOT_FOUND`. Плохой `:id` → 400 `VALIDATION_ERROR`.
+- Успешный ответ: `Cache-Control: public, max-age=300`; ошибки — без него.
+
+Поддерживаемый разбор LRC: теги `[mm:ss.xx]`, `[mm:ss.xxx]`, `[mm:ss]`; несколько таймкодов на строке (повтор строки); слова `<mm:ss.xx>` (Enhanced LRC, A2); `[offset:±ms]` (по спецификации LRC положительное значение сдвигает текст раньше: время = метка − offset); метатеги `ar`, `ti`, `al`, `by`, ... игнорируются; строки без таймкода в LRC-документе отбрасываются; текст вообще без таймкодов → `format: "plain"`. Ограничения: исходный текст до 64 КБ, до 2000 строк, строка до 500 символов. Некорректный ввод парсер не роняет.
+
+Источники текста: демо-сид (`source = demo`), импорт Jamendo при `include=lyrics` (`source = jamendo`, всегда `plain`), ручная загрузка (`manual`, API загрузки появится вместе с кабинетом артиста).
+
 ## Library: лайки, коллекция, плейлисты, история
 
 Схемы и DTO — `packages/shared/src/library.ts`. Все ответы раздела отдаются с `Cache-Control: private, no-store`.
@@ -645,3 +700,295 @@
 | 409  | `PLAYLIST_TRACK_LIMIT`     | в плейлисте уже 1000 записей                                                    |
 | 409  | `PLAYLIST_CHANGED`         | набор `entryIds` не совпал с составом плейлиста                                 |
 | 409  | `CANNOT_SAVE_OWN_PLAYLIST` | попытка сохранить свой плейлист в коллекцию                                     |
+
+---
+
+# Саундтрек: галактика, гео-память, тайники
+
+> **Черновик (неделя 6–7).** Контракт ещё не реализован и может меняться; перед кодом согласовать с владельцем. Концепция и правила: [FEATURE_SOUNDTRACK.md](FEATURE_SOUNDTRACK.md); таблицы: [DATA_MODEL.md](DATA_MODEL.md), раздел «Саундтрек». Типы и zod-схемы — `packages/shared/src/galaxy.ts`, `geo.ts`, `caches.ts`.
+
+## Общие правила раздела
+
+- Формат ответов, ошибки валидации, Bearer, коды `UNAUTHORIZED`/`ACCOUNT_BLOCKED` — как выше. Публичны только `GET /caches` и `GET /caches/by-code/:code`; всё остальное требует Bearer.
+- Ответы `/me/*` — `Cache-Control: private, no-store` (кроме `/me/galaxy`, см. ниже).
+- Координаты: `lat` — число −90…90, `lng` — −180…180, `accuracy` — метры, число 0…10000. **Тела запросов с координатами не пишутся в логи; координаты не передаются в query** (кроме `bbox` публичной области карты, это не положение пользователя).
+- `bbox` = `minLng,minLat,maxLng,maxLat` (4 числа через запятую, десятичные). Неверный порядок, пересечение 180° или NaN — 400 `VALIDATION_ERROR` (поле `bbox`).
+- Геолокация по IP на сервере не используется ни для какой функции.
+- **Жёсткое правило (G-1…G-7 из FEATURE_SOUNDTRACK §0):** клиент не вызывает геолокацию и не шлёт координаты, пока гео-память выключена; для тайников — только по явному действию, разово. Сервер дополнительно защищается: при `enabled = false` координаты в `listen` игнорируются, `nearby` отвечает 409 `GEO_DISABLED`.
+- Лимиты частоты (скользящее окно в памяти процесса, ключ — пользователь, для публичных — IP): см. таблицу в конце раздела.
+
+## Galaxy
+
+### GET /api/me/galaxy
+
+Параметры: `sources` — список из `likes`, `history`, `playlists` (по умолчанию все три); `limit` — 1…5000 (по умолчанию 5000). Неизвестное значение — 400.
+
+Ответ `200`:
+
+```json
+{
+  "data": {
+    "stars": [
+      {
+        "trackId": 7,
+        "title": "Летать",
+        "artistId": 2,
+        "artistName": "Волна",
+        "primaryGenre": "rock",
+        "listens": 27,
+        "lastListenedAt": "2026-10-27T18:00:00.000Z",
+        "liked": true,
+        "playlistIds": [12],
+        "constellationId": "rock-1",
+        "durationSec": 215,
+        "coverUrl": "/media/covers/jamendo/4.jpg"
+      }
+    ],
+    "edges": [{ "a": 7, "b": 9, "weight": 4, "kind": "coListen" }],
+    "constellations": [{ "id": "rock-1", "genre": "rock", "name": "Рок · Волна", "starCount": 23 }],
+    "artists": [{ "id": 2, "name": "Волна", "slug": "volna" }],
+    "genres": [{ "slug": "rock", "name": "Рок" }],
+    "playlists": [{ "id": 12, "title": "Для бега" }]
+  },
+  "meta": { "total": 5300, "returned": 5000, "truncated": true, "generatedAt": "2026-10-28T10:00:00.000Z" }
+}
+```
+
+Правила:
+
+- Звёзды: только видимые треки (правила каталога) из выбранных источников: лайки (`value = 1`), `listens` за 365 дней, треки своих и сохранённых плейлистов. При `total > limit` — отбор по `listens` убыв., `lastListenedAt` убыв., `liked`.
+- `listens` — число записей `listens` пользователя на трек (все, не только засчитанные); `lastListenedAt` — `null`, если не слушал.
+- `edges`: пары соседних прослушиваний с интервалом ≤ 30 мин за 365 дней; `weight ≥ 2`; ≤ 3 ребра на звезду, ≤ 10 000 всего; `a < b`, дублей нет.
+- `constellations`: компоненты связности внутри `primaryGenre`; ≤ 60; остаток — созвездие «Остальные» жанра; порядок и `id` детерминированы (жанр + порядковый номер по убыванию размера, затем по минимальному `trackId`).
+- **Координат нет**: раскладку считает клиент по хэшам (FEATURE_SOUNDTRACK §3.2).
+- `Cache-Control: private, max-age=60`, `ETag`; `If-None-Match` → `304`. Сжатие gzip/br обязательно (≤ 400 КБ на 5000 звёзд).
+- Для запуска треков пачкой клиенту нужны `TrackDto`: используется `GET /api/tracks?ids=1,2,3` (расширение каталога: до 50 id, порядок как в запросе, невидимые пропускаются; `ids` исключает остальные фильтры и пагинацию).
+
+Ошибки: 400 `VALIDATION_ERROR`, 401, 403 `ACCOUNT_BLOCKED`.
+
+## Гео-память
+
+Объекты:
+
+`GeoSettingsDto`:
+
+```json
+{
+  "enabled": false,
+  "precision": "precise",
+  "consentVersion": null,
+  "consentAt": null,
+  "homeZones": [{ "id": 1, "lat": 55.7951, "lng": 49.1064, "radiusM": 300 }],
+  "currentConsentVersion": "2026-11-01"
+}
+```
+
+`precision`: `precise` (geohash 7, ~150 м) · `approx` (geohash 6, ~1 км). Координаты зон возвращаются округлёнными до центра ячейки geohash 7.
+
+### GET /api/me/geo-memory/settings
+
+Ответ `200`: `{ data: GeoSettingsDto }`. Для пользователя, ни разу не включавшего функцию: `enabled = false`, `consentVersion = null`, `homeZones = []`. Вызов **не** требует и не содержит координат.
+
+### PUT /api/me/geo-memory/settings
+
+Полная замена. Тело:
+
+```json
+{ "enabled": true, "precision": "approx", "consentVersion": "2026-11-01", "homeZones": [{ "lat": 55.79, "lng": 49.1, "radiusM": 300 }] }
+```
+
+| Поле | Правила |
+| --- | --- |
+| `enabled` | boolean |
+| `precision` | `precise` · `approx` |
+| `consentVersion` | обязателен при `enabled = true`: строка, равная `currentConsentVersion`; при `false` игнорируется |
+| `homeZones` | 0…5; `radiusM` — целое 200…1000 |
+
+Поведение: `enabled: false → true` фиксирует `consent_at = now()` и версию. `enabled: true → false` не стирает записи (для стирания — `DELETE`). Новые домашние зоны по умолчанию не удаляют старые записи; с параметром `?purgeInZones=true` записи внутри всех переданных зон удаляются в той же транзакции, а в ответе `meta.purged` — сколько удалено (клиент перед этим показывает число записей по `GET /me/geo-memory?bbox=…` и просит подтверждение).
+
+Ответ `200`: `{ data: GeoSettingsDto }`. Ошибки: 400 `VALIDATION_ERROR`; 409 `GEO_CONSENT_OUTDATED` (версия не равна текущей); 401; 403.
+
+### Расширение POST /api/tracks/:id/listen
+
+В тело добавляется необязательное поле `geo`:
+
+```json
+{ "secondsPlayed": 42, "source": "album", "geo": { "lat": 55.7961, "lng": 49.1089, "accuracy": 35 } }
+```
+
+- Клиент включает `geo` **только если** гео-память включена, разрешение выдано и положение получено разовым запросом за ≤ 3 с (иначе поле опускается).
+- Сервер записывает место только если выполнены **все** условия: `settings.enabled = true`; прослушивание `counted = true`; точка вне домашних зон; `accuracy ≤ 2000`. Иначе поле молча игнорируется (это не ошибка).
+- Запись: центр ячейки geohash длины 7 (`precise`) или 6 (`approx`); исходные `lat/lng/accuracy` не сохраняются и не логируются.
+- Схема `geo`: `lat`, `lng` обязательны, `accuracy` необязательно; неверные числа — 400 `VALIDATION_ERROR` (`geo.lat`…). Лишние поля запрещены.
+- В `source` добавляется значение `place` (запуск «саундтрека места» и открытие тайника); в БД расширяется CHECK `listens.source`.
+- Ответ дополняется: `{ "recorded": true, "counted": true, "geoRecorded": true, "geoSkipped": "disabled" | "not_counted" | "home_zone" | "low_accuracy" }` — `geoRecorded` и `geoSkipped` присутствуют только если в запросе было `geo`; без `geo` ответ прежний.
+
+### GET /api/me/geo-memory
+
+Кластеры мест в прямоугольнике. Параметры:
+
+| Параметр | Значение |
+| --- | --- |
+| `bbox` | обязательно; ширина ≤ 180° |
+| `zoom` | целое 1…19; определяет длину geohash-префикса: ≤ 9 → 4; 10–12 → 5; 13–14 → 6; ≥ 15 → 7 (но не длиннее точности записи) |
+| `from`, `to` | ISO-даты (включительно/исключительно), необязательно |
+
+Ответ `200`:
+
+```json
+{
+  "data": {
+    "places": [
+      { "geohash": "ucfv0", "lat": 55.79, "lng": 49.12, "listenCount": 34, "trackCount": 12, "lastListenedAt": "2026-09-01T12:00:00.000Z",
+        "topTracks": [{ "id": 7, "title": "Летать", "artistName": "Волна" }] }
+    ]
+  },
+  "meta": { "zoom": 12, "prefixLength": 5, "truncated": false }
+}
+```
+
+До 300 мест (по убыванию `listenCount`, `meta.truncated`). Если `enabled = false`, функция недоступна для **записи**, но уже сохранённые данные пользователя остаются читаемыми (US-41/44); чужие данные недоступны никак.
+
+### GET /api/me/geo-memory/places/:geohash/tracks
+
+`:geohash` — 1…7 символов `[0-9b-hjkmnp-z]`. Параметры: `from`, `to`, `page`, `limit` (1…50). Ответ `200`: `{ data: [{ "track": TrackDto, "listenCount": 9, "lastListenedAt": "…" }], meta: { page, limit, total } }` — по `listenCount` убыв. Невидимые треки скрыты. Для запуска «саундтрека места» клиент берёт первую страницу (до 50) и ставит в очередь, `source = place`.
+
+### POST /api/me/geo-memory/nearby
+
+Подсказка «Ты здесь уже был». POST — чтобы координаты не попадали в URL. Тело: `{ "lat": 55.79, "lng": 49.1 }`.
+
+- `enabled = false` → 409 `GEO_DISABLED` (координаты не обрабатываются).
+- Ищутся записи в той же ячейке и её соседях (geohash длины 6 для `approx`, 7 для `precise`); место должно иметь ≥ 3 прослушиваний; координата в домашней зоне → `data: null`.
+- Выбирается месяц с наибольшим числом прослушиваний, отличный от текущего.
+
+Ответ `200`: `{ "data": { "place": { "geohash": "ucfv0q8", "lat": …, "lng": … }, "memory": { "month": "2026-05", "listenCount": 9, "tracks": [TrackDto, TrackDto, TrackDto] } } }` или `{ "data": null }`. Частота показа (не чаще раза в 6 часов) — на клиенте.
+
+### GET /api/me/geo-memory/export
+
+`200`, `Content-Type: application/json`, `Content-Disposition: attachment; filename="volna-geo-memory.json"`. Тело: `{ exportedAt, settings, homeZones, records: [{ listenedAt, trackId, geohash, lat, lng, precision }] }`. Лимит: 1 запрос в минуту.
+
+### DELETE /api/me/geo-memory
+
+Физически удаляет все записи `listen_geo` пользователя. Необязательный параметр `?disable=true`: дополнительно `enabled = false`, удаляются домашние зоны, сбрасываются `consent_version`/`consent_at` («Выключить и стереть всё» — одним запросом). Ответ `204`; идемпотентен. Не влияет на `listens` и `play_count`.
+
+### Ошибки гео-памяти
+
+| HTTP | code | Когда |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | координаты, `bbox`, `zoom`, `homeZones` |
+| 409 | `GEO_DISABLED` | `nearby` при выключенной настройке |
+| 409 | `GEO_CONSENT_OUTDATED` | версия согласия не равна текущей |
+
+## Тайники
+
+Объекты:
+
+`CachePublicDto` (карта, без авторизации):
+
+```json
+{ "id": 31, "publicLat": 55.7962, "publicLng": 49.1081, "radiusM": 100, "mode": "multi", "findsCount": 3,
+  "expiresAt": "2026-12-01T00:00:00.000Z", "authorName": null, "foundByMe": false, "shareCode": "k3Xp9QwA2Lc" }
+```
+
+`authorName` — `null` для анонимного тайника; `foundByMe` — только при наличии Bearer. Точная позиция, трек и послание не входят.
+
+`CacheOwnerDto` (автору) = публичные поля + `message`, `track: TrackDto`, `lat`, `lng` (точные), `isAnonymous`, `status`, `reportsCount`, `createdAt`, `hiddenReason?`.
+
+`CacheOpenedDto`: `{ "cache": { "id": 31, "message": "…", "author": { "username": "anna", "displayName": "Аня" } | null, "track": TrackDto | null, "findsCount": 4 }, "firstFind": true }`.
+
+Параметры: `R = 50 м` (`CACHE_OPEN_RADIUS_M`), публичный круг 100 м, `accuracy` для открытия ≤ 30 м (`CACHE_MAX_ACCURACY_M`), для создания ≤ 50 м, свежесть позиции ≤ 30 с, предельная скорость 55 м/с — всё в конфигурации.
+
+### POST /api/caches
+
+Тело: `{ "trackId": 7, "message": "Выбери закат", "lat": 55.7961, "lng": 49.1089, "accuracy": 12, "mode": "multi", "expiresInDays": 30, "isAnonymous": true }`.
+
+| Поле | Правила |
+| --- | --- |
+| `trackId` | видимый трек |
+| `message` | trim, 0…280, без управляющих символов, без `http`/`www.`/доменных ссылок |
+| `lat`, `lng`, `accuracy` | обязательны; `accuracy ≤ 50` |
+| `mode` | `once` · `multi` |
+| `expiresInDays` | целое 1…90, по умолчанию 30 |
+| `isAnonymous` | boolean, по умолчанию `false` |
+
+Ответ `201`: `{ data: CacheOwnerDto }`. Ошибки: 400, 401, 403, 404 `NOT_FOUND` (трек), 409 `CACHE_ACTIVE_LIMIT` (20 активных), 422 `CACHE_ACCURACY_LOW`, 422 `CACHE_FORBIDDEN_ZONE`, 429 `CACHE_DAILY_LIMIT` (5 за 24 ч, `Retry-After`).
+
+### GET /api/caches?bbox=
+
+Публичный. Параметры: `bbox` (обязателен, ширина и высота ≤ 0.5°). Возвращаются только `active`, не истёкшие, не закрытые. До 200 меток; `meta = { truncated }`. Ответ `200`: `{ data: CachePublicDto[], meta }`. `publicLat/publicLng` — центр круга: реальная точка, смещённая на 0…80 м детерминированно (`HMAC(секрет, id)`), не меняется между запросами. `Cache-Control: public, max-age=30`. Ошибки: 400.
+
+### GET /api/caches/by-code/:code
+
+Публичный. Для ссылки-приглашения: `{ data: { cache: CachePublicDto } }` без `foundByMe`. Скрытый, просроченный, найденный одноразовый, неизвестный код → 404 / 410 (`CACHE_EXPIRED`/`CACHE_EXHAUSTED`).
+
+### POST /api/caches/:id/open
+
+Тело: `{ "lat": 55.7960, "lng": 49.1085, "accuracy": 8, "positionTimestamp": 1761645600000 }` (`positionTimestamp` — `GeolocationPosition.timestamp`, мс). Клиент вызывает только после нажатия «Открыть тайник», с разовым запросом положения.
+
+Порядок проверок (первая сработавшая даёт ошибку):
+
+1. тайник существует и `active`, не истёк, не закрыт; автор ≠ пользователь;
+2. лимиты попыток: ≤ 5 неудачных на этот тайник в час и ≤ 30 всего в час;
+3. `accuracy ≤ 30`;
+4. `positionTimestamp` не старше 30 с и не позже `now + 5 с`;
+5. скорость относительно последней попытки пользователя за последний час ≤ 55 м/с;
+6. расстояние (гаверсинус до точной позиции) ≤ 50 м.
+
+Успех — `200 { data: CacheOpenedDto }`: запись в `cache_finds` (идемпотентно), `findsCount` +1, для `once` статус `found` (транзакция с блокировкой строки тайника: ровно один победитель). Повторное открытие тем же пользователем — тот же ответ, `firstFind: false`. Каждая попытка (кроме отказов по пп. 1–2) пишется в `cache_open_attempts` (хранится 7 дней).
+
+Ошибки: 400; 401; 403 `ACCOUNT_BLOCKED`; 403 `CACHE_TOO_FAR` (в `error.details` — `distanceM`, округлено до 10 м); 403 `CACHE_SPEED_SUSPECT`; 404 `NOT_FOUND`; 409 `CACHE_OWN`; 410 `CACHE_EXPIRED`; 410 `CACHE_EXHAUSTED`; 422 `CACHE_ACCURACY_LOW`; 422 `CACHE_POSITION_STALE`; 429 `CACHE_ATTEMPTS_LIMIT`.
+
+Предел защиты: проверки не отличают подделку, правдоподобную по всем показателям (см. FEATURE_SOUNDTRACK §5.2).
+
+### GET /api/caches/mine
+
+Свои тайники (любой статус, кроме `removed`), новые сверху, `page`/`limit`. `{ data: CacheOwnerDto[], meta }`.
+
+### GET /api/caches/:id/finds
+
+Только автор (чужой/несуществующий — 404). `{ data: [{ "user": { "username", "displayName", "avatarUrl" }, "foundAt": "…" }], meta: { page, limit, total } }`.
+
+### DELETE /api/caches/:id
+
+Автор снимает тайник: `204`, статус `removed`. Чужой/несуществующий — 404; повтор — 204.
+
+### POST /api/caches/:id/report
+
+Тело: `{ "reason": "unsafe_place", "comment": "На территории школы" }`; `reason` — `spam` · `abuse` · `unsafe_place` · `personal_data` · `other`; `comment` до 500. Видимый (`active`) тайник. Ответ `201 { data: { reported: true } }`; повторная жалоба того же пользователя — `200`. При 3 открытых жалобах от разных пользователей статус автоматически `hidden`. Ошибки: 400, 401, 404, 409 `CACHE_OWN`.
+
+### POST /api/admin/caches/:id/hide · /restore
+
+Роли `moderator`, `admin` (иначе 403 `FORBIDDEN`). `hide` — тело `{ "reason": "…" }` (1…500); `restore` — без тела. Ответ `200 { data: CacheOwnerDto }`. Ошибки: 404, 409 `INVALID_STATUS`.
+
+### Ошибки тайников
+
+| HTTP | code | Когда |
+| --- | --- | --- |
+| 403 | `CACHE_TOO_FAR` | расстояние > 50 м |
+| 403 | `CACHE_SPEED_SUSPECT` | скорость между попытками > 55 м/с |
+| 409 | `CACHE_OWN` | действие над собственным тайником |
+| 409 | `CACHE_ACTIVE_LIMIT` | 20 активных |
+| 410 | `CACHE_EXPIRED` / `CACHE_EXHAUSTED` | срок истёк / одноразовый уже найден |
+| 422 | `CACHE_ACCURACY_LOW` | `accuracy` выше порога |
+| 422 | `CACHE_POSITION_STALE` | позиция старше 30 с |
+| 422 | `CACHE_FORBIDDEN_ZONE` | запретная зона |
+| 429 | `CACHE_DAILY_LIMIT` / `CACHE_ATTEMPTS_LIMIT` | лимиты создания / попыток |
+
+## Лимиты частоты раздела (по умолчанию)
+
+| Эндпоинт | Лимит |
+| --- | --- |
+| `GET /me/galaxy` | 30 / мин |
+| `GET /caches` (публичный, по IP) | 60 / мин |
+| `GET /caches/by-code/:code` | 30 / мин по IP |
+| `POST /caches` | 5 / 24 ч (бизнес-лимит) + 10 / мин |
+| `POST /caches/:id/open` | 5 неудач/час на тайник, 30 попыток/час |
+| `POST /caches/:id/report` | 20 / час |
+| `GET /me/geo-memory*`, `POST …/nearby` | 60 / мин |
+| `GET /me/geo-memory/export` | 1 / мин |
+
+Превышение — `429 RATE_LIMITED` с `Retry-After` (или специфичный код из таблицы выше).
+
+## Карта (конфигурация клиента)
+
+`VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION` — адрес растровых тайлов и подпись (по умолчанию OpenStreetMap, «© OpenStreetMap contributors»). Подробности и запасные провайдеры: FEATURE_SOUNDTRACK §6.

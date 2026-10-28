@@ -19,12 +19,17 @@ import { meRouter } from './routes/me.js';
 import { createMediaRouter } from './routes/media.js';
 import { createPlaylistsRouter } from './routes/playlists.js';
 import { createStreamRouter } from './routes/stream.js';
+import { mountWeb, readIndexHtml, webCsp } from './web-static.js';
 
 export interface AppOptions {
   /** переопределение лимитов частоты (в тестах); по умолчанию - из env */
   rateLimit?: Partial<RateLimitConfig>;
   /** число доверенных прокси; по умолчанию TRUST_PROXY из env */
   trustProxy?: number;
+  /** отдавать собранный фронт и SPA-фолбэк; по умолчанию SERVE_WEB из env */
+  serveWeb?: boolean;
+  /** каталог сборки фронта; по умолчанию WEB_DIST_DIR из env */
+  webDistDir?: string;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -57,7 +62,25 @@ export function createApp(options: AppOptions = {}) {
       },
     }),
   );
-  app.use(helmet());
+  const serveWeb = options.serveWeb ?? env.SERVE_WEB;
+  const webDistDir = options.webDistDir ?? env.WEB_DIST_DIR;
+  app.use(
+    helmet(
+      serveWeb
+        ? {
+            // CSP под фронт: инлайн-скрипт темы по хэшу, аудио с адреса хранилища (presigned URL)
+            contentSecurityPolicy: {
+              useDefaults: false,
+              directives: webCsp(
+                readIndexHtml(webDistDir),
+                env.STORAGE_DRIVER === 's3' ? new URL(env.S3_PUBLIC_ENDPOINT).origin : undefined,
+                env.WEB_ORIGIN.startsWith('https://'),
+              ),
+            },
+          }
+        : undefined,
+    ),
+  );
   app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
 
   // Лимиты частоты - до разбора тела: считаются все запросы (в т.ч. с битым JSON),
@@ -83,6 +106,9 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/tracks', createStreamRouter());
   app.use('/api', createCatalogRouter());
   app.use('/media', createMediaRouter());
+
+  // «всё в одном»: фронт после /api и /media, чтобы неизвестный /api/* оставался JSON-404
+  if (serveWeb) mountWeb(app, webDistDir);
 
   app.use(notFound);
   app.use(errorHandler);

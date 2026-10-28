@@ -11,7 +11,7 @@ import {
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '../config/env.js';
-import { s3 as defaultClient } from '../storage/s3.js';
+import { createS3Client, s3 as defaultClient, s3Settings } from '../storage/s3.js';
 import {
   StorageLimitError,
   StorageNotFoundError,
@@ -155,7 +155,10 @@ export class S3Storage implements Storage {
     await this.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   }
 
-  /** Presigned GET, подписанный на публичный адрес MinIO (S3_PUBLIC_ENDPOINT). */
+  /**
+   * Presigned GET, подписанный на публичный адрес хранилища (S3_PUBLIC_ENDPOINT; не задан - S3_ENDPOINT,
+   * как у Supabase Storage, где адрес один и тот же для API и для браузера).
+   */
   async presignGet(bucket: string, key: string, ttlSec: number): Promise<string> {
     assertValidBucket(bucket);
     assertValidKey(key);
@@ -163,12 +166,7 @@ export class S3Storage implements Storage {
     this.publicClient ??=
       env.S3_PUBLIC_ENDPOINT === env.S3_ENDPOINT
         ? this.client
-        : new S3Client({
-            endpoint: env.S3_PUBLIC_ENDPOINT,
-            region: env.S3_REGION,
-            credentials: { accessKeyId: env.S3_ACCESS_KEY, secretAccessKey: env.S3_SECRET_KEY },
-            forcePathStyle: true,
-          });
+        : createS3Client({ ...s3Settings, endpoint: env.S3_PUBLIC_ENDPOINT });
     return getSignedUrl(this.publicClient, new GetObjectCommand({ Bucket: bucket, Key: key }), {
       expiresIn,
     });

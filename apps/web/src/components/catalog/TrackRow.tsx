@@ -18,6 +18,8 @@ export interface TrackRowProps {
   albumInline?: ReactNode;
   durationSec?: number | null | undefined;
   coverUrl?: string | undefined;
+  /** Место в чарте: декоративная цифра слева от обложки. */
+  rank?: number | undefined;
   /** Номер в альбоме вместо обложки. */
   number?: number | undefined;
   isCurrent: boolean;
@@ -45,6 +47,7 @@ export function TrackRow({
   durationSec,
   coverUrl,
   number,
+  rank,
   isCurrent,
   isPlaying,
   onPlay,
@@ -57,6 +60,9 @@ export function TrackRow({
     <li
       className={`track-row${isCurrent ? ' track-row--current' : ''}${className ? ` ${className}` : ''}`}
     >
+      {rank !== undefined && (
+        <span className="track-row__rank" data-rank={rank} aria-hidden="true" />
+      )}
       <button
         type="button"
         className="track-row__main"

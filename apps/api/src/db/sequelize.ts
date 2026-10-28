@@ -1,9 +1,14 @@
 import { Sequelize } from 'sequelize';
 import { env } from '../config/env.js';
+import { databaseConfig } from './ssl.js';
 
-export const sequelize = new Sequelize(env.DATABASE_URL, {
+const db = databaseConfig(env.DATABASE_URL);
+
+export const sequelize = new Sequelize(db.url, {
   dialect: 'postgres',
   logging: false,
+  // sslmode=require в DATABASE_URL (Neon и др.) включает SSL
+  dialectOptions: db.dialectOptions,
   define: { underscored: true },
 });
 

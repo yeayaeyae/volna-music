@@ -4,6 +4,22 @@ import { SUPPORTED_FORMATS_LABEL } from './formats';
 export const QUOTA_MESSAGE =
   'Недостаточно места в хранилище браузера: освободите место или удалите часть файлов';
 
+/** Заметки о текстах песен (.lrc): сколько привязано и какие файлы остались без трека. */
+export function describeLyricsNotes(r: ImportReport): string[] {
+  const notes: string[] = [];
+  if (r.lyricsAttached > 0) notes.push(`Тексты песен (.lrc) привязаны к трекам: ${r.lyricsAttached}.`);
+  if (r.lyricsOrphans.length > 0) {
+    const names =
+      r.lyricsOrphans.length > 5
+        ? `${r.lyricsOrphans.slice(0, 5).join(', ')} и ещё ${r.lyricsOrphans.length - 5}`
+        : r.lyricsOrphans.join(', ');
+    notes.push(
+      `Не удалось привязать текст: ${names}. Имя .lrc должно совпадать с именем аудиофайла (song.mp3 и song.lrc).`,
+    );
+  }
+  return notes;
+}
+
 export function skippedCount(r: ImportReport): number {
   return r.duplicates.length + r.unsupported.length + r.unreadable.length + r.noSpace.length;
 }

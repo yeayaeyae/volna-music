@@ -1,18 +1,76 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import type { TrackDto } from '@volna/shared';
+import { useAuth } from '../auth/useAuth';
+import { playCatalogTracks } from '../catalog/playback';
+import { artistLine } from '../catalog/playerTrack';
 import { homeQuery } from '../catalog/queries';
 import { AlbumCard } from '../components/catalog/AlbumCard';
 import { ArtistCard } from '../components/catalog/ArtistCard';
 import { CatalogTrackList } from '../components/catalog/CatalogTrackList';
 import { GenreTile } from '../components/catalog/GenreTile';
+import { FeaturedCarousel, pickReleases } from '../components/catalog/FeaturedCarousel';
 import { QueryError, Skeleton } from '../components/catalog/QueryState';
 import { Shelf, ShelfItem } from '../components/catalog/Shelf';
+import { Cover } from '../components/player/parts';
 import { usePageTitle } from '../lib/usePageTitle';
+import { historyQuery } from '../library/queries';
+import { WaveHero } from '../wave/WaveHero';
 
 /** Сколько треков показываем в каждом блоке-списке (очередь запускается из показанных). */
 const TRACKS_SHOWN = 8;
+/** Плиток в сетке «Недавно слушали». */
+const RECENT_SHOWN = 6;
+
+/** Приветствие по времени суток. */
+export function greeting(hour: number): string {
+  if (hour >= 5 && hour < 12) return 'Доброе утро';
+  if (hour >= 12 && hour < 18) return 'Добрый день';
+  if (hour >= 18 && hour < 23) return 'Добрый вечер';
+  return 'Доброй ночи';
+}
+
+function RecentGrid() {
+  const { isAuthed } = useAuth();
+  const history = useInfiniteQuery({ ...historyQuery(), enabled: isAuthed });
+  if (!isAuthed || !history.data) return null;
+
+  const seen = new Set<number>();
+  const tracks: TrackDto[] = [];
+  for (const item of history.data.pages.flatMap((p) => p.items)) {
+    if (seen.has(item.track.id)) continue;
+    seen.add(item.track.id);
+    tracks.push(item.track);
+    if (tracks.length === RECENT_SHOWN) break;
+  }
+  if (tracks.length === 0) return null;
+
+  return (
+    <section aria-labelledby="home-recent" className="home__recent">
+      <h2 id="home-recent" className="shelf__title">
+        Недавно слушали
+      </h2>
+      <ul className="recent-grid stagger">
+        {tracks.map((t, i) => (
+          <li key={t.id}>
+            <button
+              type="button"
+              className="recent-tile"
+              aria-label={`Послушать снова: ${t.title} — ${artistLine(t)}`}
+              onClick={() => playCatalogTracks(tracks, i, 'history')}
+            >
+              <Cover url={t.coverUrl ?? undefined} className="recent-tile__cover" />
+              <span className="recent-tile__title">{t.title}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function HomePage() {
   usePageTitle('Главная');
+  const { user } = useAuth();
   const home = useQuery(homeQuery());
   const data = home.data;
 
@@ -24,12 +82,26 @@ export function HomePage() {
     data.genres.length === 0 &&
     data.popularArtists.length === 0;
 
+  // новинки разных артистов вынесены в карусель и в список ниже не повторяются
+  const releases = data ? pickReleases(data.newTracks) : [];
+  const newRest = data
+    ? data.newTracks.filter((t) => !releases.includes(t)).slice(0, TRACKS_SHOWN)
+    : [];
+  const hello = greeting(new Date().getHours());
+  const name = user?.displayName;
+
   return (
     <div className="home">
-      <h1>Главная</h1>
+      <h1 className="home__title">
+        <span className="home__eyebrow">Главная</span>
+        <span className="home__greeting">{name ? `${hello}, ${name}` : hello}</span>
+      </h1>
+
+      <WaveHero />
 
       {home.isPending && (
         <>
+          <Skeleton kind="hero" count={1} label="Загружаем главную…" />
           <Skeleton kind="rows" count={4} label="Загружаем новинки…" />
           <Skeleton kind="cards" count={6} label="Загружаем альбомы…" />
         </>
@@ -51,17 +123,21 @@ export function HomePage() {
 
       {data && !empty && (
         <>
+          {newRest.length === 0 && releases.length > 0 && (
+            // в маленьком каталоге все новинки ушли в карусель: заголовок раздела остаётся для чтения с экрана
+            <h2 className="visually-hidden">Новые треки</h2>
+          )}
+          <FeaturedCarousel tracks={releases} />
+
+          <RecentGrid />
+
           <div className="home__tracks">
-            {data.newTracks.length > 0 && (
+            {newRest.length > 0 && (
               <section aria-labelledby="home-new-tracks">
                 <h2 id="home-new-tracks" className="shelf__title">
                   Новые треки
                 </h2>
-                <CatalogTrackList
-                  tracks={data.newTracks.slice(0, TRACKS_SHOWN)}
-                  context="home"
-                  label="Новые треки"
-                />
+                <CatalogTrackList tracks={newRest} context="home" label="Новые треки" />
               </section>
             )}
             {data.popularTracks.length > 0 && (
@@ -73,6 +149,7 @@ export function HomePage() {
                   tracks={data.popularTracks.slice(0, TRACKS_SHOWN)}
                   context="home"
                   label="Популярные треки"
+                  ranked
                 />
               </section>
             )}
@@ -89,7 +166,7 @@ export function HomePage() {
           )}
 
           {data.genres.length > 0 && (
-            <Shelf title="Жанры">
+            <Shelf title="Жанры" variant="grid">
               {data.genres.map((g) => (
                 <ShelfItem key={g.id}>
                   <GenreTile genre={g} />

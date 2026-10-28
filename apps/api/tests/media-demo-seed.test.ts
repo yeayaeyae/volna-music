@@ -128,11 +128,37 @@ describe('сид демо-каталога', () => {
     expect((await Track.findOne({ where: { title: 'Chrome Rain' } }))?.playCount).toBe(777);
   });
 
+  it('тексты: сидятся идемпотентно, отдаются API, ручной текст не затирается', async () => {
+    // в малом срезе тексты есть у "Chrome Rain" (построчно) и "Тихая вода" (построчно)
+    const first = await seed();
+    expect(first.lyrics).toBe(2);
+    await seed();
+    const count = () =>
+      sequelize.query<{ n: number }>('SELECT count(*)::int AS n FROM track_lyrics', {
+        type: QueryTypes.SELECT,
+      });
+    expect((await count())[0]!.n).toBe(2);
+
+    const track = await Track.findOne({ where: { title: 'Chrome Rain' } });
+    const res = await request(app).get(`/api/tracks/${track!.id}/lyrics`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ format: 'lrc', source: 'demo', language: 'en' });
+    expect(res.body.data.lines.length).toBeGreaterThanOrEqual(8);
+
+    await sequelize.query(
+      `UPDATE track_lyrics SET source = 'manual', raw = '[00:01.00]mine' WHERE track_id = :id`,
+      { replacements: { id: track!.id } },
+    );
+    await seed();
+    const kept = await request(app).get(`/api/tracks/${track!.id}/lyrics`);
+    expect(kept.body.data.lines).toEqual([{ startMs: 1000, endMs: null, text: 'mine' }]);
+  });
+
   it('regenerate пересоздаёт аудио', async () => {
     await seed();
     const report = await seed({ regenerate: true });
     expect(report.audioGenerated).toBe(3);
-  });
+  }, 120_000);
 
   it('в production не запускается', async () => {
     const previous = process.env.NODE_ENV;

@@ -1,7 +1,7 @@
 import type { ArtistDto } from '@volna/shared';
 import { User } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link } from '../TransitionLink';
 import { countLabel } from '../../lib/format';
 
 export function ArtistAvatar({

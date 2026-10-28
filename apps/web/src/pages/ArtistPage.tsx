@@ -9,6 +9,7 @@ import { artistQuery } from '../catalog/queries';
 import { AlbumCard } from '../components/catalog/AlbumCard';
 import { ArtistAvatar } from '../components/catalog/ArtistCard';
 import { CatalogTrackList } from '../components/catalog/CatalogTrackList';
+import { PageHero } from '../components/catalog/PageHero';
 import { EntityError, isMissingEntity } from '../components/catalog/NotFound';
 import { Skeleton } from '../components/catalog/QueryState';
 import { Shelf, ShelfItem } from '../components/catalog/Shelf';
@@ -57,7 +58,7 @@ export function ArtistPage() {
 
   return (
     <article className="entity">
-      <header className="entity__head entity__head--artist">
+      <PageHero coverUrl={a.avatarUrl} className="hero--artist">
         <ArtistAvatar artist={a} className="artist-avatar--hero" />
         <div className="entity__info">
           <p className="entity__kind">Артист</p>
@@ -71,11 +72,12 @@ export function ArtistPage() {
           <div className="toolbar">
             <button
               type="button"
-              className="btn btn--primary"
+              className="play-btn play-btn--large hero__play"
+              aria-label="Слушать"
               disabled={tracks.length === 0}
               onClick={() => playCatalogTracks(tracks, 0, 'artist')}
             >
-              <Play size={18} aria-hidden="true" /> Слушать
+              <Play size={30} fill="currentColor" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -87,7 +89,7 @@ export function ArtistPage() {
             </button>
           </div>
         </div>
-      </header>
+      </PageHero>
 
       {tracks.length > 0 && (
         <section aria-labelledby="artist-top">
@@ -96,6 +98,7 @@ export function ArtistPage() {
           </h2>
           <CatalogTrackList
             tracks={tracks}
+            ranked
             context="artist"
             label={loadedAll ? 'Все треки артиста' : 'Популярные треки'}
           />

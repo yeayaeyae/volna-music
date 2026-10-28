@@ -110,6 +110,8 @@ function isLoginRequired(e: unknown): boolean {
 }
 
 const initialPrefs = loadPrefs();
+/** Последняя ненулевая громкость: к ней возвращаемся, когда звук включают при громкости 0. */
+let lastAudibleVolume = initialPrefs.volume > 0 ? initialPrefs.volume : DEFAULT_PREFS.volume;
 audio.volume = initialPrefs.volume;
 audio.muted = initialPrefs.muted;
 
@@ -397,6 +399,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     setVolume: (v) => {
       const volume = clamp(v, 0, 1);
       audio.volume = volume;
+      if (volume > 0) lastAudibleVolume = volume;
       // ручное изменение громкости снимает mute
       if (get().muted && volume > 0) audio.muted = false;
       set({ volume, muted: volume > 0 ? false : get().muted });
@@ -406,7 +409,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     toggleMute: () => {
       const muted = !get().muted;
       audio.muted = muted;
-      set({ muted });
+      // включаем звук при нулевой громкости (ползунок выведен в 0): возвращаем последний ненулевой уровень
+      if (!muted && get().volume === 0) {
+        audio.volume = lastAudibleVolume;
+        set({ muted, volume: lastAudibleVolume });
+      } else {
+        set({ muted });
+      }
       persist();
     },
 

@@ -25,3 +25,6 @@ apps/api/.media/
 
 # дампы БД (infra/scripts/backup-db.sh)
 backups/
+
+# личные треки для демо-каталога (авторские, не коммитим): apps/api/.demo-extra/
+apps/api/.demo-extra/

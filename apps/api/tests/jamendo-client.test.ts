@@ -69,10 +69,10 @@ describe('JamendoClient.getTracks', () => {
     expect(url.searchParams.get('offset')).toBe('100');
     expect(url.searchParams.get('tags')).toBe('rock');
     expect(url.searchParams.get('order')).toBe('popularity_week');
-    expect(url.searchParams.get('include')).toBe('musicinfo licenses');
+    expect(url.searchParams.get('include')).toBe('musicinfo licenses lyrics');
     expect(url.searchParams.get('audioformat')).toBe('mp32');
     // список через «+» (пробел в query), а не %2B
-    expect(url.search).toContain('include=musicinfo+licenses');
+    expect(url.search).toContain('include=musicinfo+licenses+lyrics');
     expect(page.results).toHaveLength(8);
     expect(page.resultsCount).toBe(8);
   });

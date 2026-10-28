@@ -1,0 +1,4 @@
+[
+  { "file": "my-track.mp3", "artist": "Имя артиста", "title": "Название трека", "genre": "hip-hop" },
+  { "file": "my-track-2.mp3", "artist": "Имя артиста", "title": "Другой трек", "genre": "hip-hop", "cover": "my-track-2.jpg" }
+]

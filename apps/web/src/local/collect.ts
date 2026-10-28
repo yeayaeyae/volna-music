@@ -1,4 +1,8 @@
 import { looksLikeAudio } from './formats';
+import { isLrcFile } from './lyrics';
+
+/** Аудио и тексты песен (.lrc): остальное из папок молча пропускаем. */
+const wanted = (file: File) => looksLikeAudio(file) || isLrcFile(file);
 
 /** Минимальный тип showDirectoryPicker (есть в Chromium, нет в lib.dom). */
 type PickerWindow = Window & {
@@ -45,14 +49,14 @@ async function walkDirectoryHandle(dir: FileSystemDirectoryHandle, out: File[]):
       await walkDirectoryHandle(entry as FileSystemDirectoryHandle, out);
     } else {
       const file = await (entry as FileSystemFileHandle).getFile();
-      if (looksLikeAudio(file)) out.push(file);
+      if (wanted(file)) out.push(file);
     }
   }
 }
 
 /** Файлы из <input webkitdirectory>: оставляем только аудио (обложки, .cue и т. п. игнорируем молча). */
 export function audioFilesFromInput(list: FileList | null): File[] {
-  return Array.from(list ?? []).filter(looksLikeAudio);
+  return Array.from(list ?? []).filter(wanted);
 }
 
 function readEntries(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
@@ -68,7 +72,7 @@ async function walkEntry(entry: FileSystemEntry, out: File[], insideFolder: bool
     const file = await entryToFile(entry as FileSystemFileEntry);
     // отдельно перетащенные файлы проверяем потом и сообщаем о неподдерживаемых;
     // из вложенных папок берём только аудио
-    if (!insideFolder || looksLikeAudio(file)) out.push(file);
+    if (!insideFolder || wanted(file)) out.push(file);
   } else if (entry.isDirectory) {
     const reader = (entry as FileSystemDirectoryEntry).createReader();
     // readEntries отдаёт порциями — читаем, пока не вернётся пустой массив

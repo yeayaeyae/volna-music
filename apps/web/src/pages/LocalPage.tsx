@@ -21,7 +21,12 @@ import {
   supportsDirectoryPicker,
   supportsFolderImport,
 } from '../local/collect';
-import { describeImportProblems, formatImportSummary, skippedCount } from '../local/report';
+import {
+  describeImportProblems,
+  describeLyricsNotes,
+  formatImportSummary,
+  skippedCount,
+} from '../local/report';
 import {
   loadSort,
   saveSort,
@@ -148,6 +153,7 @@ export function LocalPage() {
   };
 
   const problems = report ? describeImportProblems(report) : [];
+  const lyricsNotes = report ? describeLyricsNotes(report) : [];
 
   return (
     <section
@@ -161,6 +167,8 @@ export function LocalPage() {
       <h1>Мои файлы</h1>
       <p className="muted">
         Ваша музыка с этого устройства. Файлы хранятся только в браузере и никуда не отправляются.
+        Чтобы видеть текст песни, добавьте вместе с аудио файл .lrc с тем же именем (song.mp3 и
+        song.lrc).
       </p>
 
       <div className="toolbar">
@@ -188,7 +196,7 @@ export function LocalPage() {
         ref={filesInput}
         type="file"
         multiple
-        accept="audio/*,.mp3,.flac,.ogg,.opus,.wav,.m4a,.aac"
+        accept="audio/*,.mp3,.flac,.ogg,.opus,.wav,.m4a,.aac,.lrc"
         hidden
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
@@ -238,9 +246,9 @@ export function LocalPage() {
               <X size={16} aria-hidden="true" />
             </button>
           </div>
-          {skippedCount(report) > 0 && (
+          {(skippedCount(report) > 0 || lyricsNotes.length > 0) && (
             <ul className="panel__list">
-              {problems.map((line) => (
+              {(skippedCount(report) > 0 ? problems : []).concat(lyricsNotes).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
