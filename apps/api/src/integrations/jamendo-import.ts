@@ -51,7 +51,9 @@ export interface ImportOptions {
   /** нужно для копирования обложек и аудио; без него (или при dryRun) файлы не качаются */
   storage?: Storage | null;
   /** теги Jamendo (жанры): каждый импортируется отдельным проходом */
-  genres: string[];
+  genres?: string[];
+  /** режим «популярное»: один проход без жанрового фильтра (genres игнорируется), порядок - order */
+  popular?: boolean;
   /** сколько подходящих треков принять на жанр */
   limit: number;
   order?: string;
@@ -174,14 +176,15 @@ export async function importJamendo(options: ImportOptions): Promise<ImportRepor
 
   if (storage) await storage.init([BUCKETS.audio, BUCKETS.covers]);
 
-  for (const tag of options.genres) {
-    const requestedSlug = genreSlugFromTag(tag);
+  const passes: (string | null)[] = options.popular ? [null] : (options.genres ?? []);
+  for (const tag of passes) {
+    const requestedSlug = tag === null ? null : genreSlugFromTag(tag);
     let accepted = 0;
     let offset = 0;
 
     for (let page = 0; page < maxPages && accepted < options.limit; page++) {
       const { results } = await client.getTracks({
-        tags: tag,
+        ...(tag === null ? {} : { tags: tag }),
         limit: pageSize,
         offset,
         order: options.order,
@@ -237,7 +240,7 @@ export async function importJamendo(options: ImportOptions): Promise<ImportRepor
       // Jamendo вернул меньше, чем просили: дальше треков нет
       if (results.length < pageSize) break;
     }
-    log(`жанр «${tag}»: принято ${accepted}`);
+    log(tag === null ? `популярное: принято ${accepted}` : `жанр «${tag}»: принято ${accepted}`);
   }
 
   report.requests = client.requests - startRequests;
@@ -247,7 +250,7 @@ export async function importJamendo(options: ImportOptions): Promise<ImportRepor
 interface SaveContext {
   track: JamendoTrack;
   license: { code: string; url: string };
-  requestedSlug: string;
+  requestedSlug: string | null;
   sequelize: Sequelize;
   storage: Storage | null;
   fetchImpl: typeof fetch;
@@ -462,7 +465,7 @@ async function writeRows(
   }
 
   // жанры: из musicinfo + запрошенный тег; не более трёх на трек
-  const slugs = [...new Set([ctx.requestedSlug, ...track.genres.map(genreSlugFromTag)])].slice(
+  const slugs = [...new Set([...(ctx.requestedSlug ? [ctx.requestedSlug] : []), ...track.genres.map(genreSlugFromTag)])].slice(
     0,
     MAX_GENRES_PER_TRACK,
   );

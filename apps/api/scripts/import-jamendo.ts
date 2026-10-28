@@ -2,6 +2,7 @@
 //   npm run import:jamendo -w @volna/api -- --genre rock --limit 50
 //   npm run import:jamendo -w @volna/api -- --genre rock,pop --limit 30 --copy-audio
 //   npm run import:jamendo -w @volna/api -- --genre jazz --dry-run
+//   npm run import:jamendo -w @volna/api -- --popular --limit 60
 // Нужен JAMENDO_CLIENT_ID в .env (https://devportal.jamendo.com). Ключ в вывод не попадает.
 import { parseArgs } from 'node:util';
 import { env } from '../src/config/env.js';
@@ -10,9 +11,10 @@ import { importJamendo } from '../src/integrations/jamendo-import.js';
 import { JamendoClient, JamendoError } from '../src/integrations/jamendo.js';
 import { getStorage } from '../src/media/storage.js';
 
-const HELP = `Использование: npm run import:jamendo -w @volna/api -- --genre <тег> [--limit 50] [--copy-audio] [--dry-run]
+const HELP = `Использование: npm run import:jamendo -w @volna/api -- (--genre <тег> | --popular) [--limit 50] [--copy-audio] [--dry-run]
 
-  --genre <тег>     жанр Jamendo (rock, pop, jazz...); можно повторять или через запятую. Обязателен
+  --genre <тег>     жанр Jamendo (rock, pop, jazz...); можно повторять или через запятую. Обязателен без --popular
+  --popular         самые популярные треки без жанрового фильтра (вместо --genre)
   --limit <n>       сколько подходящих треков принять на жанр (по умолчанию 50)
   --order <поле>    сортировка Jamendo (по умолчанию popularity_total)
   --copy-audio      скачать mp3 в хранилище (иначе сохраняется внешняя ссылка на аудио)
@@ -22,6 +24,7 @@ const HELP = `Использование: npm run import:jamendo -w @volna/api -
 const { values } = parseArgs({
   options: {
     genre: { type: 'string', multiple: true },
+    popular: { type: 'boolean', default: false },
     limit: { type: 'string', default: '50' },
     order: { type: 'string', default: 'popularity_total' },
     'copy-audio': { type: 'boolean', default: false },
@@ -40,8 +43,8 @@ async function main(): Promise<number> {
     .map((value) => value.trim())
     .filter(Boolean);
   const limit = Number(values.limit);
-  if (genres.length === 0 || !Number.isInteger(limit) || limit < 1 || limit > 1000) {
-    console.error(`Укажите --genre и целый --limit от 1 до 1000.\n\n${HELP}`);
+  if ((genres.length === 0 && !values.popular) || !Number.isInteger(limit) || limit < 1 || limit > 1000) {
+    console.error(`Укажите --genre (или --popular) и целый --limit от 1 до 1000.\n\n${HELP}`);
     return 2;
   }
   if (!env.JAMENDO_CLIENT_ID) {
@@ -57,7 +60,7 @@ async function main(): Promise<number> {
   });
   const storage = getStorage();
   console.log(
-    `Импорт Jamendo: жанры ${genres.join(', ')}, лимит ${limit}/жанр, ` +
+    `Импорт Jamendo: ${values.popular ? 'популярное' : `жанры ${genres.join(', ')}`}, лимит ${limit}${values.popular ? '' : '/жанр'}, ` +
       `аудио: ${values['copy-audio'] ? 'копирование' : 'внешняя ссылка'}, хранилище: ${storage.driver}` +
       (values['dry-run'] ? ' (dry-run)' : ''),
   );
@@ -67,6 +70,7 @@ async function main(): Promise<number> {
     sequelize,
     storage,
     genres,
+    popular: values.popular,
     limit,
     order: values.order,
     copyAudio: values['copy-audio'],

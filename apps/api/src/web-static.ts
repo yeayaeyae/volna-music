@@ -4,6 +4,9 @@ import path from 'node:path';
 import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 
+/** Домены Jamendo: аудио (prod-1.storage.jamendo.com, редирект /media/stream) и обложки (usercontent). */
+export const JAMENDO_ORIGINS = ['https://*.jamendo.com'];
+
 const YEAR_SEC = 365 * 24 * 60 * 60;
 
 /** Файлы, которые браузер обязан перепроверять: от них зависит, какие версии ассетов загрузятся. */
@@ -32,8 +35,8 @@ export function webCsp(html: string, storageOrigin: string | undefined, upgradeI
   const directives = { ...helmet.contentSecurityPolicy.getDefaultDirectives() };
   const external = storageOrigin ? [storageOrigin] : [];
   directives['script-src'] = ["'self'", ...inlineScriptHashes(html)];
-  directives['media-src'] = ["'self'", 'blob:', ...external];
-  directives['img-src'] = ["'self'", 'data:', 'blob:', ...external];
+  directives['media-src'] = ["'self'", 'blob:', ...external, ...JAMENDO_ORIGINS];
+  directives['img-src'] = ["'self'", 'data:', 'blob:', ...external, ...JAMENDO_ORIGINS];
   directives['worker-src'] = ["'self'", 'blob:'];
   directives['connect-src'] = ["'self'", ...external];
   // на http (локальный запуск, туннель в dev) апгрейд до https сломал бы подресурсы

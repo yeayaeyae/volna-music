@@ -9,7 +9,9 @@ import type { QueryInterface } from 'sequelize';
 import { env } from './config/env.js';
 import { migrateUp } from './db/migrate.js';
 import { sequelize } from './db/sequelize.js';
+import { importPopularIfNeeded } from './integrations/jamendo-popular.js';
 import { seedDemoCatalog } from './media/demo/seed.js';
+import { runSeedSteps } from './seed-order.js';
 import { getStorage } from './media/storage.js';
 
 const require = createRequire(import.meta.url);
@@ -30,32 +32,47 @@ async function migrate(): Promise<void> {
 
 async function seed(): Promise<void> {
   const queryInterface: QueryInterface = sequelize.getQueryInterface();
-  for (const file of SAFE_SEEDERS) {
-    const seeder = require(path.join(seedersDir, file)) as {
-      up: (queryInterface: QueryInterface) => Promise<void>;
-    };
-    try {
-      await seeder.up(queryInterface);
-    } catch (error) {
-      // например, некорректный ADMIN_EMAIL: каталог от этого не должен остаться пустым
-      console.error(`Сид ${file} не выполнен:`, error instanceof Error ? error.message : error);
-    }
-  }
-  console.log('Сиды жанров и администратора обработаны');
-
   const storage = getStorage();
-  console.log(`Демо-каталог: драйвер хранилища ${storage.driver}`);
-  const started = Date.now();
-  const report = await seedDemoCatalog({
-    sequelize,
-    storage,
-    allowProduction: true,
-    log: (message) => console.log(message),
+  await runSeedSteps({
+    hasJamendoKey: Boolean(env.JAMENDO_CLIENT_ID),
+    // популярное из Jamendo первым: каталог появляется за 1-2 минуты; ошибки только логируются
+    jamendo: () =>
+      importPopularIfNeeded({
+        clientId: env.JAMENDO_CLIENT_ID,
+        minIntervalMs: env.JAMENDO_MIN_INTERVAL_MS,
+        sequelize,
+        storage,
+        log: (message) => console.log(message),
+      }),
+    safeSeeds: async () => {
+      for (const file of SAFE_SEEDERS) {
+        const seeder = require(path.join(seedersDir, file)) as {
+          up: (queryInterface: QueryInterface) => Promise<void>;
+        };
+        try {
+          await seeder.up(queryInterface);
+        } catch (error) {
+          // например, некорректный ADMIN_EMAIL: каталог от этого не должен остаться пустым
+          console.error(`Сид ${file} не выполнен:`, error instanceof Error ? error.message : error);
+        }
+      }
+      console.log('Сиды жанров и администратора обработаны');
+    },
+    demo: async () => {
+      console.log(`Демо-каталог: драйвер хранилища ${storage.driver}`);
+      const started = Date.now();
+      const report = await seedDemoCatalog({
+        sequelize,
+        storage,
+        allowProduction: true,
+        log: (message) => console.log(message),
+      });
+      console.log(
+        `Демо-каталог готов за ${Math.round((Date.now() - started) / 1000)} с: треков ${report.tracks}, ` +
+          `аудио создано ${report.audioGenerated}, пропущено ${report.audioSkipped}`,
+      );
+    },
   });
-  console.log(
-    `Демо-каталог готов за ${Math.round((Date.now() - started) / 1000)} с: треков ${report.tracks}, ` +
-      `аудио создано ${report.audioGenerated}, пропущено ${report.audioSkipped}`,
-  );
 }
 
 const mode = process.argv[2];

@@ -80,6 +80,7 @@ Render берёт сайт из вашего репозитория на GitHub.
 | `S3_SECRET_KEY`                            | Secret access key                                                                    | Supabase, п. 6 |
 | `ADMIN_EMAIL`                              | ваша почта: под ней вы войдёте администратором                                       | придумайте     |
 | `ADMIN_PASSWORD`                           | пароль администратора, от 8 символов                                                 | придумайте     |
+| `JAMENDO_CLIENT_ID`                        | по желанию: ключ с https://devportal.jamendo.com (бесплатно, «Create application»); при старте подтянет 60 популярных CC-треков | Jamendo |
 | `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET` | можно оставить пустыми (вход через Яндекс тогда не работает, вход по почте работает) | —              |
 
 Секретные ключи для входа на сайт (`JWT_...`) Render придумает сам, их вводить не нужно.
