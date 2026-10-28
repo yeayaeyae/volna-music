@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Volna — остров + кинетический плеер + караоке</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Manrope:wght@500;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* ============================================================
+   ТОКЕНЫ
+   --accent берётся из обложки текущего трека (см. JS: applyAccent)
+   ============================================================ */
+:root {
+  --bg: #0E0D13;
+  --surface: #1C1A24;
+  --surface-2: #24222D;
+  --line: #2A2733;
+  --text: #F3F1FA;
+  --muted: #A9A6B8;
+  --muted-2: #8D899C;
+  --accent: #D7FF3A;
+  --ink: #111111;          /* текст поверх акцента */
+  --island-bg: #000000;
+
+  --font-display: 'Unbounded', system-ui, sans-serif;
+  --font-body: 'Manrope', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --spring: cubic-bezier(.34, 1.36, .64, 1);   /* лёгкий overshoot */
+
+  --t-island: 450ms;
+  --t-player: 520ms;
+  --t-mode: 380ms;
+
+  --tabbar-h: 76px;
+  --island-gap: 12px;   /* отступ острова от краёв и от таб-бара */
+  --island-h: 68px;
+  --island-open-h: 318px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: #050507;
+  color: var(--text);
+  font-family: var(--font-body);
+  display: grid;
+  place-items: center;
+  -webkit-font-smoothing: antialiased;
+}
+button, a { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.phone {
+  position: relative;
+  width: 390px;
+  height: 844px;
+  overflow: hidden;
+  background: var(--bg);
+  border-radius: 40px;
+  isolation: isolate;
+}
+@media (max-width: 460px) {
+  body { display: block; }
+  .phone { width: 100vw; height: 100dvh; border-radius: 0; }
+}
+
+.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+/* ============================================================
+   ГЛАВНАЯ (заглушка, чтобы был контекст для острова)
+   ============================================================ */
+.home { padding: 20px 20px calc(var(--tabbar-h) + var(--island-h) + 40px); display: flex; flex-direction: column; gap: 18px; height: 100%; overflow-y: auto; }
+.home-top { display: flex; justify-content: space-between; align-items: center; }
+.logo { font-family: var(--font-display); font-weight: 900; font-size: 20px; color: var(--accent); transition: color .6s var(--ease-out); }
+.avatar { width: 40px; height: 40px; border-radius: 20px; background: var(--surface-2); }
+.h1 { font-family: var(--font-display); font-weight: 900; font-size: 34px; letter-spacing: -.02em; margin: 0; }
+.wave-card { height: 150px; border-radius: 28px; background: var(--surface); padding: 22px; display: flex; flex-direction: column; justify-content: space-between; }
+.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.wave-card .h1 { font-size: 30px; }
+.h2 { font-family: var(--font-display); font-weight: 700; font-size: 18px; margin: 0; }
+.row { display: flex; align-items: center; gap: 12px; }
+.row .cov { width: 48px; height: 48px; border-radius: 12px; flex-shrink: 0; }
+.row .meta { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.row .t { font-size: 15px; font-weight: 700; }
+.row .a { font-size: 13px; color: var(--muted); }
+.row .d { font-family: var(--font-mono); font-size: 12px; color: var(--muted-2); }
+
+.tabbar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--tabbar-h);
+  background: #14131A; border-top: 1px solid var(--surface-2);
+  display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; z-index: 3;
+}
+.tab { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--muted-2); }
+.tab.active { color: var(--accent); }
+.tab .icon { width: 22px; height: 22px; }
+
+/* ============================================================
+   ОСТРОВ
+   ============================================================ */
+.backdrop {
+  position: absolute; inset: 0; z-index: 4;
+  background: rgba(5, 5, 8, .62);
+  opacity: 0; pointer-events: none;
+  transition: opacity 300ms var(--ease-out);
+}
+.backdrop.show { opacity: 1; pointer-events: auto; }
+
+.island {
+  position: absolute; z-index: 5;
+  left: var(--island-gap); right: var(--island-gap);
+  bottom: calc(var(--tabbar-h) + var(--island-gap));
+  height: var(--island-h);
+  border-radius: 34px;
+  background: var(--island-bg);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  transition: height var(--t-island) var(--spring), transform 200ms var(--ease-out), opacity 200ms;
+}
+.island.open { height: var(--island-open-h); }
+/* пульс в бит, только когда свёрнут и играет */
+.island.playing:not(.open) { animation: beat var(--beat, 469ms) ease-in-out infinite; }
+@keyframes beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.018); } }
+/* когда открыт полноэкранный плеер, остров прячется под ним */
+.island.hidden { opacity: 0; pointer-events: none; }
+
+.island .mini, .island .card { position: absolute; left: 0; right: 0; top: 0; }
+.island .mini {
+  height: calc(var(--island-h) - 2px);
+  display: flex; align-items: center; padding-right: 8px;
+  transition: opacity 180ms var(--ease-out), transform var(--t-island) var(--spring);
+}
+.island.open .mini { opacity: 0; transform: translateY(-8px) scale(.96); pointer-events: none; }
+.mini-open { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 12px; padding-left: 10px; text-align: left; }
+.disc {
+  width: 46px; height: 46px; border-radius: 23px; flex-shrink: 0;
+  background: var(--accent); color: var(--ink);
+  display: grid; place-items: center;
+  font-family: var(--font-display); font-weight: 900; font-size: 13px;
+  transition: background .6s var(--ease-out);
+}
+.mini-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mini-meta .t { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-meta .a { font-size: 13px; color: var(--muted); }
+.eq { display: flex; align-items: flex-end; gap: 3px; height: 22px; }
+.eq i { width: 4px; height: 100%; border-radius: 2px; background: var(--accent); transform-origin: bottom; animation: eq 900ms ease-in-out infinite; }
+.eq i:nth-child(2) { animation-duration: 700ms; animation-delay: -200ms; }
+.eq i:nth-child(3) { animation-duration: 1100ms; animation-delay: -400ms; }
+.eq i:nth-child(4) { animation-duration: 800ms; animation-delay: -100ms; }
+@keyframes eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+.paused .eq i { animation-play-state: paused; }
+
+.btn-accent {
+  width: 48px; height: 48px; border-radius: 24px; margin-left: 12px;
+  background: var(--accent); color: var(--ink);
+  display: grid; place-items: center; flex-shrink: 0;
+  transition: transform 150ms var(--ease-out), background .6s var(--ease-out);
+}
+.btn-accent:active { transform: scale(.92); }
+
+.island .card {
+  padding: 18px; display: flex; flex-direction: column; gap: 18px;
+  opacity: 0; transform: translateY(14px); pointer-events: none;
+  transition: opacity 220ms var(--ease-out), transform var(--t-island) var(--spring);
+}
+.island.open .card { opacity: 1; transform: none; pointer-events: auto; transition-delay: 90ms; }
+.card-head { display: flex; align-items: center; gap: 14px; }
+.card-head .disc { width: 72px; height: 72px; border-radius: 20px; font-size: 20px; }
+.card-head .t { font-family: var(--font-display); font-weight: 900; font-size: 20px; }
+.card-head .a { font-size: 14px; color: var(--muted); }
+.round { width: 44px; height: 44px; border-radius: 22px; background: var(--surface); display: grid; place-items: center; flex-shrink: 0; }
+.round.lg { width: 52px; height: 52px; border-radius: 26px; }
+.bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; cursor: pointer; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); }
+.times { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 12px; color: var(--muted); margin-top: 6px; }
+.ctrls { display: flex; align-items: center; justify-content: center; gap: 28px; }
+.ctrls .btn-accent { width: 68px; height: 68px; border-radius: 34px; margin: 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pill { height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 700; }
+.pill.dark { background: var(--surface); }
+.pill.light { background: var(--text); color: var(--ink); }
+
+/* ============================================================
+   ПОЛНОЭКРАННЫЙ ПЛЕЕР
+   Раскрывается из прямоугольника острова через clip-path
+   ============================================================ */
+.player {
+  position: absolute; inset: 0; z-index: 10;
+  background: var(--accent); color: var(--ink);
+  padding: 20px 24px 24px;
+  display: flex; flex-direction: column; gap: 20px;
+  /* стартовая форма = остров */
+  clip-path: inset(
+    calc(100% - var(--tabbar-h) - var(--island-gap) - var(--island-h))
+    var(--island-gap)
+    calc(var(--tabbar-h) + var(--island-gap))
+    var(--island-gap)
+    round 34px
+  );
+  visibility: hidden;
+  transition: clip-path var(--t-player) var(--ease-out), visibility 0s linear var(--t-player), background .6s var(--ease-out);
+}
+.player.show {
+  clip-path: inset(0 0 0 0 round 0px);
+  visibility: visible;
+  transition: clip-path var(--t-player) var(--ease-out), visibility 0s, background .6s var(--ease-out);
+}
+/* содержимое проявляется снизу вверх после раскрытия */
+.player > * { opacity: 0; transform: translateY(18px); transition: opacity 260ms var(--ease-out), transform 420ms var(--ease-out); }
+.player.show > * { opacity: 1; transform: none; }
+.player.show > :nth-child(1) { transition-delay: 220ms; }
+.player.show > :nth-child(2) { transition-delay: 160ms; }
+.player.show > :nth-child(3) { transition-delay: 100ms; }
+
+.p-top { display: flex; align-items: center; justify-content: space-between; }
+.ghost { width: 44px; height: 44px; border-radius: 22px; border: 2px solid var(--ink); display: grid; place-items: center; }
+.ghost.liked .icon { fill: currentColor; }
+.clock { font-family: var(--font-mono); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.stage { flex: 1; position: relative; min-height: 0; }
+.kinetic, .karaoke {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  transition: opacity var(--t-mode) var(--ease-out), transform 520ms var(--ease-out);
+}
+.kinetic { justify-content: center; }
+.karaoke { opacity: 0; transform: translateY(28px); pointer-events: none; gap: 20px; }
+.player.lyrics .kinetic { opacity: 0; transform: translateY(-48px) scale(.92); transform-origin: top left; pointer-events: none; }
+.player.lyrics .karaoke { opacity: 1; transform: none; pointer-events: auto; }
+
+/* --- Кинетическое название: контур + заливка = прогресс --- */
+.kt {
+  font-family: var(--font-display); font-weight: 900;
+  font-size: clamp(80px, 30vw, 118px); line-height: .88; letter-spacing: -.04em;
+  white-space: nowrap; margin-left: -6px;
+  touch-action: none; cursor: ew-resize; user-select: none;
+}
+.ln { position: relative; display: block; width: max-content; }
+.ln .o { color: transparent; -webkit-text-stroke: 2px var(--ink); }
+.ln .f { position: absolute; inset: 0 auto 0 0; width: 0; overflow: hidden; }
+.k-artist { margin: 18px 0 0; font-size: 16px; font-weight: 700; }
+.k-hint { margin: 4px 0 0; font-size: 13px; font-weight: 500; }
+
+/* --- Караоке --- */
+.kmini { position: relative; display: block; width: max-content; font-family: var(--font-display); font-weight: 900; font-size: 30px; letter-spacing: -.03em; white-space: nowrap; }
+.kmini .o { color: transparent; -webkit-text-stroke: 1.5px var(--ink); }
+.kmini .f { position: absolute; inset: 0 auto 0 0; width: 0; overflow: hidden; }
+.kmini-artist { font-size: 14px; font-weight: 700; margin-top: -14px; }
+.lines { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.kl { display: block; text-align: left; font-family: var(--font-display); color: var(--ink); line-height: 1.15; }
+.kl.prev { font-size: 19px; font-weight: 700; opacity: .4; }
+.kl.cur { font-size: 38px; font-weight: 900; line-height: 1.05; letter-spacing: -.02em; -webkit-text-stroke: 1.5px var(--ink); }
+.kl.cur .w { color: transparent; transition: color 140ms linear; }
+.kl.cur .w.on { color: var(--ink); }
+.kl.next { font-size: 24px; font-weight: 700; color: transparent; -webkit-text-stroke: 1.2px var(--ink); }
+.kl.next2 { font-size: 19px; font-weight: 700; color: transparent; -webkit-text-stroke: 1px var(--ink); opacity: .5; }
+.lines.enter .kl { animation: lineIn 420ms var(--ease-out) both; }
+.lines.enter .kl:nth-child(2) { animation-delay: 30ms; }
+.lines.enter .kl:nth-child(3) { animation-delay: 60ms; }
+.lines.enter .kl:nth-child(4) { animation-delay: 90ms; }
+@keyframes lineIn { from { transform: translateY(22px); opacity: 0; } }
+
+/* --- Нижняя капсула --- */
+.capsule {
+  height: 84px; border-radius: 42px; background: var(--ink); color: #F5F5F0;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 10px;
+}
+.capsule .ic { width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center; }
+.capsule .play { width: 64px; height: 64px; border-radius: 32px; background: var(--accent); color: var(--ink); display: grid; place-items: center; transition: transform 150ms var(--ease-out), background .6s var(--ease-out); }
+.capsule .play:active { transform: scale(.92); }
+.txt-btn {
+  height: 52px; padding: 0 16px; border-radius: 26px;
+  background: #2A2A2A; color: #F5F5F0;
+  display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700;
+  transition: background 200ms var(--ease-out), color 200ms var(--ease-out);
+}
+.txt-btn[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
+.txt-btn .icon { width: 18px; height: 18px; stroke-width: 2.2; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; transition-delay: 0ms !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- Иконки -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5v14L9 12z"/><path d="M5 5v14"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5v14l10-7z"/><path d="M19 5v14"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M4 12h12M4 18h8"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M5 4v16M9 4v16M14 5l4 15"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="11" rx="2"/><path d="M8 13h.01M12 13h.01"/></symbol>
+  <symbol id="i-style" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1"/><circle cx="14" cy="9" r="1"/></symbol>
+</svg>
+
+<div class="phone" id="phone">
+
+  <!-- ГЛАВНАЯ -->
+  <main class="home">
+    <div class="home-top"><div class="logo">Volna</div><div class="avatar"></div></div>
+    <h1 class="h1">Добрый вечер</h1>
+    <div class="wave-card"><div class="eyebrow">Персональное</div><div class="h1">Моя волна</div></div>
+    <h2 class="h2">Новые треки</h2>
+    <div class="row"><div class="cov" style="background:#3B2BB8"></div><div class="meta"><div class="t">Low Orbit</div><div class="a">Neon Harbor, Лунный Свет</div></div><div class="d">0:35</div></div>
+    <div class="row"><div class="cov" style="background:#2FB5A6"></div><div class="meta"><div class="t">Glass City</div><div class="a">Neon Harbor</div></div><div class="d">0:48</div></div>
+    <div class="row"><div class="cov" style="background:#E8A33D"></div><div class="meta"><div class="t">Золотой час</div><div class="a">Velvet Room</div></div><div class="d">0:35</div></div>
+    <div class="row"><div class="cov" style="background:#E2574C"></div><div class="meta"><div class="t">Свет в окне</div><div class="a">Северный Ветер</div></div><div class="d">0:35</div></div>
+  </main>
+
+  <button class="backdrop" id="backdrop" aria-label="Свернуть плеер" tabindex="-1"></button>
+
+  <!-- ОСТРОВ -->
+  <section class="island playing" id="island" aria-label="Мини-плеер">
+    <div class="mini">
+      <button class="mini-open" id="islandOpen" aria-label="Развернуть мини-плеер" aria-expanded="false">
+        <span class="disc" data-initials></span>
+        <span class="mini-meta"><span class="t" data-title></span><span class="a" data-artist></span></span>
+        <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </button>
+      <button class="btn-accent" data-toggle-play aria-label="Пауза"><svg class="icon" width="20" height="20"><use href="#i-pause"/></svg></button>
+    </div>
+
+    <div class="card" id="islandCard">
+      <div class="card-head">
+        <span class="disc" data-initials></span>
+        <div style="flex:1;min-width:0"><div class="t" data-title></div><div class="a" data-artist></div></div>
+        <button class="round" id="islandClose" aria-label="Свернуть"><svg class="icon" width="20" height="20"><use href="#i-down"/></svg></button>
+      </div>
+      <div>
+        <div class="bar" id="islandBar" role="slider" aria-label="Позиция трека" tabindex="0"><i id="islandFill"></i></div>
+        <div class="times"><span data-pos>0:00</span><span data-dur>0:00</span></div>
+      </div>
+      <div class="ctrls">
+        <button class="round lg" data-prev aria-label="Предыдущий трек"><svg class="icon"><use href="#i-prev"/></svg></button>
+        <button class="btn-accent" data-toggle-play aria-label="Пауза"><svg class="icon" width="26" height="26"><use href="#i-pause"/></svg></button>
+        <button class="round lg" data-next aria-label="Следующий трек"><svg class="icon"><use href="#i-next"/></svg></button>
+      </div>
+      <div class="pair">
+        <button class="pill dark" id="openLyrics"><svg class="icon" width="16" height="16"><use href="#i-text"/></svg>Текст</button>
+        <button class="pill light" id="openPlayer">Во весь экран</button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabbar" aria-label="Разделы">
+    <a class="tab active" href="#"><svg class="icon"><use href="#i-home"/></svg>Главная</a>
+    <a class="tab" href="#"><svg class="icon"><use href="#i-search"/></svg>Поиск</a>
+    <a class="tab" href="#"><svg class="icon"><use href="#i-lib"/></svg>Коллекция</a>
+    <a class="tab" href="#"><svg class="icon"><use href="#i-files"/></svg>Файлы</a>
+    <a class="tab" href="#"><svg class="icon"><use href="#i-style"/></svg>Стиль</a>
+  </nav>
+
+  <!-- ПОЛНОЭКРАННЫЙ ПЛЕЕР -->
+  <section class="player" id="player" aria-label="Плеер" aria-hidden="true">
+    <div class="p-top">
+      <button class="ghost" id="playerClose" aria-label="Свернуть в мини-плеер"><svg class="icon" width="22" height="22" style="stroke-width:2.5"><use href="#i-down"/></svg></button>
+      <div class="clock"><span data-pos>0:00</span> / <span data-dur>0:00</span></div>
+      <button class="ghost" id="like" aria-label="Нравится" aria-pressed="false"><svg class="icon" width="20" height="20"><use href="#i-heart"/></svg></button>
+    </div>
+
+    <div class="stage">
+      <!-- режим 1: кинетическое название -->
+      <div class="kinetic">
+        <div class="kt" id="kTitle" aria-label="Перемотка: проведите по названию"></div>
+        <p class="k-artist" data-artist></p>
+        <p class="k-hint">проведи по названию — перемотка</p>
+      </div>
+      <!-- режим 2: караоке -->
+      <div class="karaoke" aria-live="off">
+        <div class="kmini" id="kMini"></div>
+        <div class="kmini-artist" data-artist></div>
+        <div class="lines" id="lines"></div>
+      </div>
+    </div>
+
+    <div class="capsule">
+      <button class="txt-btn" id="lyricsToggle" aria-pressed="false"><svg class="icon"><use href="#i-text"/></svg>Текст</button>
+      <button class="ic" data-prev aria-label="Предыдущий трек"><svg class="icon"><use href="#i-prev"/></svg></button>
+      <button class="play" data-toggle-play aria-label="Пауза"><svg class="icon" width="26" height="26"><use href="#i-pause"/></svg></button>
+      <button class="ic" data-next aria-label="Следующий трек"><svg class="icon"><use href="#i-next"/></svg></button>
+      <button class="ic" aria-label="Очередь"><svg class="icon"><use href="#i-queue"/></svg></button>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ============================================================
+   ДАННЫЕ ТРЕКА
+   В проекте: брать из стора плеера. lyrics — синхронизированный
+   текст (LRC → [{t: секунды, text}]). Текст ниже — заглушка.
+   ============================================================ */
+const track = {
+  title: 'Мрачнее нас',
+  artist: 'shalapay',
+  duration: 185,
+  accent: '#D7FF3A',      // извлекать из обложки (node-vibrant / fast-average-color)
+  ink: '#111111',         // тёмный или светлый — по контрасту с accent
+  bpm: 128,
+  lyrics: [
+    { t: 40, text: 'Город гаснет по одной витрине' },
+    { t: 46, text: 'мы молчим, и это громче слов' },
+    { t: 52, text: 'Ночь темна, но мрачнее нас' },
+    { t: 58, text: 'только те, кто не дождался снов' },
+    { t: 64, text: 'Выключай, я досчитаю до ста' },
+    { t: 70, text: 'и забуду, как звучал твой смех' },
+    { t: 76, text: 'Город гаснет, и уже не та' },
+    { t: 82, text: 'эта ночь, что обещала всех' },
+  ],
+};
+
+/* ============================================================
+   СОСТОЯНИЕ
+   В проекте: pos/playing брать из <audio> (currentTime, paused)
+   ============================================================ */
+const state = { pos: 36, playing: true, islandOpen: false, playerOpen: false, lyrics: false, liked: false };
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const island = $('#island'), player = $('#player'), backdrop = $('#backdrop');
+const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+
+/* Разбивка названия на «кирпичи» для кинетики: слова длиннее 5 букв режутся по 4 */
+function titleChunks(title) {
+  const out = [];
+  title.toUpperCase().split(/\s+/).forEach((w) => {
+    if (w.length <= 5) out.push(w);
+    else for (let i = 0; i < w.length; i += 4) out.push(w.slice(i, i + 4));
+  });
+  // склеиваем «хвосты» короче 3 букв с предыдущим куском
+  for (let i = out.length - 1; i > 0; i--) if (out[i].length < 3) { out[i - 1] += out[i]; out.splice(i, 1); }
+  return out.slice(0, 4);
+}
+
+function buildTrack() {
+  document.documentElement.style.setProperty('--accent', track.accent);
+  document.documentElement.style.setProperty('--ink', track.ink);
+  document.documentElement.style.setProperty('--beat', Math.round(60000 / track.bpm) + 'ms');
+  $$('[data-title]').forEach((e) => (e.textContent = track.title));
+  $$('[data-artist]').forEach((e) => (e.textContent = track.artist));
+  $$('[data-initials]').forEach((e) => (e.textContent = track.title.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()));
+  $$('[data-dur]').forEach((e) => (e.textContent = fmt(track.duration)));
+
+  const kt = $('#kTitle');
+  kt.innerHTML = '';
+  titleChunks(track.title).forEach((c) => {
+    const ln = document.createElement('span');
+    ln.className = 'ln';
+    ln.innerHTML = '<span class="o"></span><span class="f"></span>';
+    ln.querySelector('.o').textContent = c;
+    ln.querySelector('.f').textContent = c;
+    kt.appendChild(ln);
+  });
+  const km = $('#kMini');
+  km.innerHTML = '<span class="o"></span><span class="f"></span>';
+  km.querySelector('.o').textContent = track.title.toUpperCase();
+  km.querySelector('.f').textContent = track.title.toUpperCase();
+  lastLine = null;
+}
+
+/* ============================================================
+   РЕНДЕР КАЖДЫЙ КАДР
+   ============================================================ */
+let lastLine = null;
+function render() {
+  const p = clamp01(state.pos / track.duration);
+  $$('[data-pos]').forEach((e) => (e.textContent = fmt(state.pos)));
+  $('#islandFill').style.width = p * 100 + '%';
+  $('#islandBar').setAttribute('aria-valuenow', Math.round(p * 100));
+
+  // кинетика: строки названия заливаются по очереди
+  const lns = $$('#kTitle .ln .f');
+  const n = lns.length;
+  lns.forEach((f, i) => (f.style.width = clamp01(p * n - i) * 100 + '%'));
+  $('#kMini .f').style.width = p * 100 + '%';
+
+  renderLyrics();
+}
+
+function renderLyrics() {
+  const L = track.lyrics;
+  let li = -1;
+  for (let i = 0; i < L.length; i++) if (state.pos >= L[i].t) li = i;
+  const box = $('#lines');
+
+  if (li !== lastLine) {
+    lastLine = li;
+    box.innerHTML = '';
+    const mk = (cls, text, seekTo) => {
+      const b = document.createElement('button');
+      b.className = 'kl ' + cls;
+      b.textContent = text;
+      if (seekTo != null) b.addEventListener('click', () => seek(seekTo));
+      return b;
+    };
+    if (li > 0) box.appendChild(mk('prev', L[li - 1].text, L[li - 1].t));
+    const cur = document.createElement('div');
+    cur.className = 'kl cur';
+    const words = li >= 0 ? L[li].text.split(' ') : ['·', '·', '·'];
+    words.forEach((w) => {
+      const s = document.createElement('span');
+      s.className = 'w';
+      s.textContent = w + ' ';
+      cur.appendChild(s);
+    });
+    box.appendChild(cur);
+    if (L[li + 1]) box.appendChild(mk('next', L[li + 1].text, L[li + 1].t));
+    if (L[li + 2]) box.appendChild(mk('next2', L[li + 2].text, L[li + 2].t));
+    box.classList.remove('enter'); void box.offsetWidth; box.classList.add('enter');
+  }
+
+  // заливка по словам. В проекте лучше пословные тайминги (enhanced LRC);
+  // здесь слова распределяются равномерно на 85% длины строки.
+  if (li >= 0) {
+    const start = L[li].t;
+    const end = L[li + 1] ? L[li + 1].t : start + 6;
+    const frac = clamp01((state.pos - start) / ((end - start) * 0.85));
+    const ws = $$('#lines .cur .w');
+    const on = Math.ceil(frac * ws.length);
+    ws.forEach((w, i) => w.classList.toggle('on', i < on));
+  }
+}
+
+/* ============================================================
+   ДЕЙСТВИЯ
+   ============================================================ */
+function setPlaying(v) {
+  state.playing = v;
+  island.classList.toggle('playing', v);
+  island.classList.toggle('paused', !v);
+  $$('[data-toggle-play]').forEach((b) => {
+    b.setAttribute('aria-label', v ? 'Пауза' : 'Воспроизвести');
+    b.querySelector('use').setAttribute('href', v ? '#i-pause' : '#i-play');
+  });
+}
+function seek(sec) { state.pos = Math.max(0, Math.min(track.duration - 0.01, sec)); lastLine = null; render(); }
+
+function openIsland() {
+  state.islandOpen = true;
+  island.classList.add('open');
+  backdrop.classList.add('show');
+  $('#islandOpen').setAttribute('aria-expanded', 'true');
+}
+function closeIsland() {
+  state.islandOpen = false;
+  island.classList.remove('open');
+  backdrop.classList.remove('show');
+  $('#islandOpen').setAttribute('aria-expanded', 'false');
+}
+function setLyrics(v) {
+  state.lyrics = v;
+  player.classList.toggle('lyrics', v);
+  $('#lyricsToggle').setAttribute('aria-pressed', String(v));
+}
+function openPlayer(withLyrics) {
+  setLyrics(!!withLyrics);
+  closeIsland();
+  // если остров был раскрыт, сначала дать ему свернуться в форму-источник
+  requestAnimationFrame(() => {
+    state.playerOpen = true;
+    player.classList.add('show');
+    player.setAttribute('aria-hidden', 'false');
+    island.classList.add('hidden');
+    $('#playerClose').focus({ preventScroll: true });
+  });
+}
+function closePlayer() {
+  state.playerOpen = false;
+  player.classList.remove('show');
+  player.setAttribute('aria-hidden', 'true');
+  setTimeout(() => island.classList.remove('hidden'), 380);
+  $('#islandOpen').focus({ preventScroll: true });
+}
+
+$('#islandOpen').addEventListener('click', openIsland);
+$('#islandClose').addEventListener('click', closeIsland);
+backdrop.addEventListener('click', closeIsland);
+$('#openPlayer').addEventListener('click', () => openPlayer(false));
+$('#openLyrics').addEventListener('click', () => openPlayer(true));
+$('#playerClose').addEventListener('click', closePlayer);
+$('#lyricsToggle').addEventListener('click', () => setLyrics(!state.lyrics));
+$$('[data-toggle-play]').forEach((b) => b.addEventListener('click', () => setPlaying(!state.playing)));
+$$('[data-prev]').forEach((b) => b.addEventListener('click', () => seek(0)));        // заменить на prev() из стора
+$$('[data-next]').forEach((b) => b.addEventListener('click', () => seek(0)));        // заменить на next() из стора
+$('#like').addEventListener('click', (e) => {
+  state.liked = !state.liked;
+  e.currentTarget.classList.toggle('liked', state.liked);
+  e.currentTarget.setAttribute('aria-pressed', String(state.liked));
+});
+
+// перемотка тапом по прогресс-бару острова
+$('#islandBar').addEventListener('click', (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  seek(((e.clientX - r.left) / r.width) * track.duration);
+});
+$('#islandBar').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') seek(state.pos + 5);
+  if (e.key === 'ArrowLeft') seek(state.pos - 5);
+});
+
+// перемотка свайпом по кинетическому названию: ширина экрана ≈ половина трека
+(() => {
+  const kt = $('#kTitle');
+  let x0 = 0, p0 = 0, drag = false;
+  kt.addEventListener('pointerdown', (e) => { drag = true; x0 = e.clientX; p0 = state.pos; kt.setPointerCapture(e.pointerId); });
+  kt.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const w = $('#phone').clientWidth;
+    seek(p0 + ((e.clientX - x0) / w) * track.duration * 0.5);
+  });
+  const up = () => (drag = false);
+  kt.addEventListener('pointerup', up);
+  kt.addEventListener('pointercancel', up);
+})();
+
+// Escape: сначала закрывает плеер, потом остров
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (state.playerOpen) closePlayer();
+  else if (state.islandOpen) closeIsland();
+});
+
+/* ============================================================
+   ЧАСЫ (в проекте — audio.currentTime / событие timeupdate + rAF)
+   ============================================================ */
+let last = performance.now();
+function loop(now) {
+  const dt = (now - last) / 1000;
+  last = now;
+  if (state.playing) {
+    state.pos += dt;
+    if (state.pos >= track.duration) { state.pos = 0; lastLine = null; }
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+
+buildTrack();
+setPlaying(true);
+render();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
