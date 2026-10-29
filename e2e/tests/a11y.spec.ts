@@ -148,8 +148,11 @@ test.describe('клавиатура', () => {
     });
     await expect(page.locator('.track-row')).toHaveCount(1);
     await page.getByRole('button', { name: /Воспроизвести: Focus Song/ }).click();
-    const opener = page.getByRole('button', { name: /Открыть плеер:/ });
+    const opener = page.getByRole('button', { name: /Развернуть плеер:/ });
     await opener.focus();
+    await page.keyboard.press('Enter');
+    // тап по капсуле раскрывает остров; полный плеер открывает «Во весь экран»
+    await page.getByRole('button', { name: 'Во весь экран' }).focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Плеер' });
     await expect(dialog).toBeVisible();
@@ -293,8 +296,14 @@ test.describe('axe-core: critical/serious на ключевых страница
       .getByRole('button', { name: /Воспроизвести: Axe/ })
       .first()
       .click();
-    await page.getByRole('button', { name: /Открыть плеер:/ }).click();
+    await page.getByRole('button', { name: /Развернуть плеер:/ }).click();
+    await page.getByRole('button', { name: 'Во весь экран' }).click();
     await expect(page.getByRole('dialog', { name: 'Плеер' })).toBeVisible();
+    // ждём конца анимации раскрытия: во время неё содержимое полупрозрачно и контраст считается неверно
+    await expect(page.getByRole('dialog', { name: 'Плеер' })).toHaveAttribute(
+      'data-settled',
+      'true',
+    );
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .disableRules(['label-content-name-mismatch'])

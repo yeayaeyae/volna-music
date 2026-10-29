@@ -381,6 +381,8 @@ describe('сердечко в плеере', () => {
       }),
     );
     renderAt('/collection');
+    // сердечко лежит в раскрытой карточке острова
+    fireEvent.click(await screen.findByRole('button', { name: /Развернуть плеер/ }));
     const heart = await screen.findByRole('button', { name: 'Нравится: Летать' });
     await waitFor(() => expect(heart).toHaveAttribute('aria-pressed', 'true'));
     expect(api.calls.some((c) => c.path === '/api/me/likes/tracks/check')).toBe(true);

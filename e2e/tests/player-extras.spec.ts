@@ -12,7 +12,7 @@ import {
   registerViaApi,
   test,
 } from '../support/fixtures';
-import { audioState, installAudioSpy } from '../support/player';
+import { audioState, installAudioSpy, expandMini } from '../support/player';
 
 const rows = (page: Page) => page.locator('.track-row');
 const miniTitle = (page: Page) => page.locator('.mini-player__title');
@@ -117,6 +117,7 @@ test.describe('воспроизведение: управление', () => {
     await page.getByRole('button', { name: /Воспроизвести: Long Song/ }).click();
     await expect.poll(async () => (await audioState(page))?.paused).toBe(false);
 
+    await expandMini(page);
     const seek = mini(page).getByRole('slider', { name: 'Перемотка' });
     await expect(seek).toBeEnabled();
     await seek.fill('20');
@@ -165,7 +166,8 @@ test.describe('воспроизведение: управление', () => {
     await page.getByRole('button', { name: new RegExp(`Воспроизвести: ${order[0]}`) }).click();
     await expect(miniTitle(page)).toHaveText(order[0]!);
 
-    // repeat all
+    // repeat all (кнопка в раскрытой карточке острова)
+    await expandMini(page);
     await mini(page).getByRole('button', { name: 'Повтор: выключен' }).click();
     await expect(mini(page).getByRole('button', { name: 'Повтор: все треки' })).toBeVisible();
     await expect(miniTitle(page)).toHaveText(order[1]!, { timeout: 15_000 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { MiniPlayer } from './MiniPlayer';
@@ -18,31 +18,38 @@ function Harness() {
   );
 }
 
+const track = {
+  id: '1',
+  title: 'Песня',
+  artist: 'Группа',
+  source: 'remote' as const,
+  getSrc: async () => '',
+};
+
+function withTrack(extra: Record<string, unknown> = {}) {
+  act(() => usePlayerStore.setState({ queue: [track], index: 0, ...extra }));
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   act(() => usePlayerStore.setState({ queue: [], index: -1, isPlaying: false }));
 });
 
-describe('MiniPlayer', () => {
+const capsule = () => screen.getByRole('button', { name: /Развернуть плеер/ });
+
+describe('MiniPlayer (остров)', () => {
   it('без трека: подсказка и отключённые кнопки с aria-label', () => {
     render(<Harness />);
     expect(screen.getByText('Ничего не играет')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Воспроизвести' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Следующий трек' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Предыдущий трек' })).toBeDisabled();
+    expect(screen.getByRole('contentinfo', { name: 'Плеер' })).toBeInTheDocument();
   });
 
   it('показывает текущий трек, пробел переключает play/pause', () => {
     const toggle = vi.fn();
-    act(() =>
-      usePlayerStore.setState({
-        queue: [
-          { id: '1', title: 'Песня', artist: 'Группа', source: 'remote', getSrc: async () => '' },
-        ],
-        index: 0,
-        toggle,
-      }),
-    );
+    withTrack({ toggle });
     render(<Harness />);
     expect(screen.getByText('Песня')).toBeInTheDocument();
     expect(screen.getByText('Группа')).toBeInTheDocument();
@@ -58,11 +65,73 @@ describe('MiniPlayer', () => {
     input.remove();
   });
 
-  it('клик по треку открывает полноэкранный плеер, Escape закрывает', () => {
+  it('тап по капсуле раскрывает остров (aria-expanded), фокус уходит в карточку', async () => {
+    withTrack();
     render(<Harness />);
-    fireEvent.click(screen.getByRole('button', { name: /Открыть плеер/ }));
-    expect(screen.getByRole('dialog', { name: 'Плеер' })).toBeInTheDocument();
+    expect(capsule()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Во весь экран' })).not.toBeInTheDocument();
+
+    fireEvent.click(capsule());
+    const collapse = await screen.findByRole('button', { name: 'Свернуть мини-плеер' });
+    expect(screen.getByRole('button', { name: 'Во весь экран' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Перемотка' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Громкость' })).toBeInTheDocument();
+    expect(collapse).toHaveFocus();
+  });
+
+  it('Escape сворачивает остров, фокус возвращается на капсулу', async () => {
+    withTrack();
+    render(<Harness />);
+    fireEvent.click(capsule());
+    await screen.findByRole('button', { name: 'Свернуть мини-плеер' });
+
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Во весь экран' })).toBeNull());
+    expect(capsule()).toHaveAttribute('aria-expanded', 'false');
+    expect(capsule()).toHaveFocus();
+  });
+
+  it('«Во весь экран» открывает плеер: фокус внутрь, Escape закрывает, фокус на остров', async () => {
+    withTrack();
+    render(<Harness />);
+    fireEvent.click(capsule());
+    fireEvent.click(await screen.findByRole('button', { name: 'Во весь экран' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Плеер' });
+    const close = screen.getByRole('button', { name: 'Свернуть плеер' });
+    await waitFor(() => expect(close).toHaveFocus());
+    expect(dialog).toHaveAttribute('data-lyrics', 'false');
+    // остров под плеером скрыт и свёрнут
+    expect(capsule()).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    // плеер сразу скрыт от скринридера (закрывается), затем размонтируется
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(capsule()).toHaveFocus();
+    await waitFor(() => expect(document.querySelector('.full-player')).toBeNull(), {
+      timeout: 2000,
+    });
+  });
+
+  it('кнопка «Свернуть плеер» закрывает плеер, остров остаётся свёрнутым', async () => {
+    withTrack();
+    render(<Harness />);
+    fireEvent.click(capsule());
+    fireEvent.click(await screen.findByRole('button', { name: 'Во весь экран' }));
+    await screen.findByRole('dialog', { name: 'Плеер' });
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть плеер' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(capsule()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('у трека без текста кнопка «Текст» неактивна и подписана «Текста нет»', async () => {
+    withTrack();
+    render(<Harness />);
+    fireEvent.click(capsule());
+    fireEvent.click(await screen.findByRole('button', { name: 'Во весь экран' }));
+    await screen.findByRole('dialog', { name: 'Плеер' });
+    const lyrics = screen.getByRole('button', { name: 'Текст: текста нет' });
+    expect(lyrics).toBeDisabled();
+    expect(lyrics).toHaveTextContent('Текста нет');
   });
 });

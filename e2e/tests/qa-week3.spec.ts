@@ -12,7 +12,7 @@ import {
   registerViaApi,
   test,
 } from '../support/fixtures';
-import { audioState, installAudioSpy } from '../support/player';
+import { audioState, installAudioSpy, openFullPlayer } from '../support/player';
 import { shotW3 } from '../support/shots';
 
 interface Track {
@@ -898,7 +898,7 @@ test.describe('очередь: свои файлы и каталог', () => {
       )
       .toMatch(/\/stream\?token=/);
     // в полном плеере очередь состоит только из каталожных треков
-    await page.getByRole('button', { name: /Открыть плеер/ }).click();
+    await openFullPlayer(page);
     const dialog = page.getByRole('dialog', { name: 'Плеер' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText('Mix One')).toHaveCount(0);
@@ -1006,8 +1006,8 @@ test.describe('360x740', () => {
     });
     expect(rects.mini, 'мини-плеер найден').toBeTruthy();
     expect(rects.nav, 'навигация найдена').toBeTruthy();
-    // нижняя навигация стоит над мини-плеером, они не накладываются
-    expect(rects.nav!.bottom).toBeLessThanOrEqual(rects.mini!.top + 1);
+    // остров плавает над нижней навигацией, они не накладываются
+    expect(rects.mini!.bottom).toBeLessThanOrEqual(rects.nav!.top + 1);
     // последний трек списка доступен прокруткой и не закрыт плеером
     await page.locator('.track-row').last().scrollIntoViewIfNeeded();
     const last = await page.locator('.track-row').last().boundingBox();

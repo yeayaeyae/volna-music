@@ -22,6 +22,15 @@ export const test = base.extend<Fixtures>({
   extraHTTPHeaders: async ({ clientIp }, use) => {
     await use({ 'X-Forwarded-For': clientIp });
   },
+  // Шрифты плеера идут с Google Fonts. extraHTTPHeaders добавляет X-Forwarded-For и к чужим origin,
+  // из-за чего CORS-preflight шрифтов падает и в консоли появляются ошибки; к тому же тестам не нужна сеть.
+  // Отдаём пустой CSS: плеер использует запасные шрифты.
+  context: async ({ context }, use) => {
+    await context.route('https://fonts.googleapis.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/css', body: '' }),
+    );
+    await use(context);
+  },
 });
 
 export { expect };

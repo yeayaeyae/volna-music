@@ -61,9 +61,9 @@ test.describe('360x740: навигация и плеер', () => {
     const navBox = await box(page, '.sidebar');
     const playerBox = await box(page, '.mini-player');
     const vh = page.viewportSize()!.height;
-    // навигация прижата над плеером, плеер - к низу экрана, пересечения нет
-    expect(navBox.y + navBox.height).toBeLessThanOrEqual(playerBox.y + 1);
-    expect(playerBox.y + playerBox.height).toBeLessThanOrEqual(vh + 1);
+    // навигация прижата к низу экрана, остров плавает над ней, пересечения нет
+    expect(playerBox.y + playerBox.height).toBeLessThanOrEqual(navBox.y + 1);
+    expect(navBox.y + navBox.height).toBeLessThanOrEqual(vh + 1);
     expect(navBox.width).toBeGreaterThanOrEqual(359);
     await shot(page, 'mobile-home');
   });
@@ -76,8 +76,8 @@ test.describe('360x740: навигация и плеер', () => {
     const navBox = await box(page, '.sidebar');
     const vh = page.viewportSize()!.height;
     const playerBox = await box(page, '.mini-player');
-    expect(navBox.y + navBox.height).toBeLessThanOrEqual(playerBox.y + 1);
-    expect(playerBox.y + playerBox.height).toBeLessThanOrEqual(vh + 1);
+    expect(playerBox.y + playerBox.height).toBeLessThanOrEqual(navBox.y + 1);
+    expect(navBox.y + navBox.height).toBeLessThanOrEqual(vh + 1);
 
     const last = await box(page, 'button:has-text("Сбросить")');
     expect(
@@ -92,17 +92,12 @@ test.describe('360x740: навигация и плеер', () => {
       .getByRole('button', { name: /Воспроизвести: Mobile/ })
       .first()
       .click();
+    const mini = page.getByRole('contentinfo', { name: 'Плеер' });
+    // свёрнутый остров на телефоне: капсула и кнопка паузы; назад/вперёд - в раскрытой карточке
     const targets = [
       ...(await page.locator('.nav-link').all()),
-      page
-        .getByRole('contentinfo', { name: 'Плеер' })
-        .getByRole('button', { name: 'Предыдущий трек' }),
-      page
-        .getByRole('contentinfo', { name: 'Плеер' })
-        .getByRole('button', { name: /Пауза|Воспроизвести/ }),
-      page
-        .getByRole('contentinfo', { name: 'Плеер' })
-        .getByRole('button', { name: 'Следующий трек' }),
+      mini.getByRole('button', { name: /Развернуть плеер/ }),
+      mini.getByRole('button', { name: /Пауза|Воспроизвести/ }),
     ];
     const small: string[] = [];
     for (const t of targets) {
@@ -115,6 +110,28 @@ test.describe('360x740: навигация и плеер', () => {
       }
     }
     expect(small, `мелкие цели нажатия: ${small.join('; ')}`).toEqual([]);
+
+    // раскрытая карточка: все кнопки управления тоже не меньше 44 px
+    await mini.getByRole('button', { name: /Развернуть плеер/ }).click();
+    await mini.getByRole('button', { name: 'Свернуть мини-плеер' }).waitFor();
+    await page.waitForTimeout(700); // конец анимации раскрытия
+    const cardSmall: string[] = [];
+    for (const name of [
+      'Предыдущий трек',
+      /Пауза|Воспроизвести/,
+      'Следующий трек',
+      'Перемешать',
+      /Повтор/,
+      'Свернуть мини-плеер',
+      'Во весь экран',
+      /Текст/,
+    ]) {
+      const b = await mini.getByRole('button', { name }).first().boundingBox();
+      if (b && (b.width < 44 || b.height < 44)) {
+        cardSmall.push(`${String(name)}: ${Math.round(b.width)}x${Math.round(b.height)}`);
+      }
+    }
+    expect(cardSmall, `мелкие цели в карточке: ${cardSmall.join('; ')}`).toEqual([]);
   });
 
   test('нет горизонтального скролла на всех экранах', async ({ page }) => {
@@ -191,7 +208,8 @@ test.describe('360x740: навигация и плеер', () => {
     await expect.poll(async () => (await audioState(page))?.paused).toBe(false);
     await shot(page, 'mobile-local-playing');
 
-    await page.getByRole('button', { name: /Открыть плеер: Mobile Two/ }).click();
+    await page.getByRole('button', { name: /Развернуть плеер: Mobile Two/ }).click();
+    await page.getByRole('button', { name: 'Во весь экран' }).click();
     const full = page.getByRole('dialog', { name: 'Плеер' });
     await expect(full).toBeVisible();
     await expect(full.getByText('Mobile Two')).toBeVisible();
@@ -230,8 +248,9 @@ test.describe('360x740: навигация и плеер', () => {
   }) => {
     await addTracks(page);
     await page.getByRole('button', { name: /Воспроизвести: Mobile One/ }).click();
-    const opener = page.getByRole('button', { name: /Открыть плеер:/ });
+    const opener = page.getByRole('button', { name: /Развернуть плеер:/ });
     await opener.click();
+    await page.getByRole('button', { name: 'Во весь экран' }).click();
     const full = page.getByRole('dialog', { name: 'Плеер' });
     await expect(full).toBeVisible();
     await page.keyboard.press('Escape');
@@ -241,7 +260,8 @@ test.describe('360x740: навигация и плеер', () => {
 
   test('полноэкранный плеер без трека: понятный текст, управление отключено', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /Открыть плеер: Ничего не играет/ }).click();
+    await page.getByRole('button', { name: /Развернуть плеер: Ничего не играет/ }).click();
+    await page.getByRole('button', { name: 'Во весь экран' }).click();
     const full = page.getByRole('dialog', { name: 'Плеер' });
     await expect(full.getByText('Ничего не играет')).toBeVisible();
     await expect(full.getByRole('button', { name: 'Воспроизвести' })).toBeDisabled();
@@ -273,13 +293,18 @@ test.describe('360x740: аккаунт и формы', () => {
       await page.goto(url);
       const submit = page.getByRole('button', { name: button, exact: true });
       // прокручиваем страницу до упора: последний блок формы должен оказаться над нижней навигацией
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      // (поллинг: сразу после goto страница ещё может сбросить прокрутку при завершении перехода)
       const navBox = await box(page, '.sidebar');
-      const lastBlock = await box(page, '.auth-switch');
-      expect(
-        lastBlock.y + lastBlock.height,
-        `${url}: ссылка внизу формы под навигацией`,
-      ).toBeLessThanOrEqual(navBox.y + 1);
+      await expect
+        .poll(
+          async () => {
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            const lastBlock = await box(page, '.auth-switch');
+            return lastBlock.y + lastBlock.height <= navBox.y + 1;
+          },
+          { message: `${url}: ссылка внизу формы под навигацией` },
+        )
+        .toBe(true);
       // и кнопка отправки не перекрыта фиксированными панелями (в её центре - сама кнопка)
       await submit.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       const covered = await submit.evaluate((el) => {

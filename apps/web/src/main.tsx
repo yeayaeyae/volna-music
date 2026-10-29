@@ -9,6 +9,7 @@ import { startListenReporter } from './player/listenReporter';
 import { initSettings } from './settings/settingsStore';
 import { initSettingsSync } from './settings/sync';
 import './styles.css';
+import './player.css';
 
 // применяем сохранённое оформление до первого рендера (тему до этого уже выставил скрипт в index.html)
 initSettings();

@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test';
 import { makeMp3, makeWav } from '../support/audio';
 import { expect, test } from '../support/fixtures';
-import { audioState, installAudioSpy } from '../support/player';
+import { audioState, installAudioSpy, expandMini } from '../support/player';
 import { shot } from '../support/shots';
 
 const wav = (name: string, title: string, artist: string, freq: number, seconds = 6) => ({
@@ -512,6 +512,8 @@ test.describe('US-31 воспроизведение локальных файл�
     await expect.poll(async () => (await audioState(page))?.paused).toBe(false);
     await page.getByRole('button', { name: 'Перемешать' }).first().click();
     await expect.poll(async () => (await audioState(page))?.paused).toBe(false);
+    // «Перемешать» лежит в раскрытой карточке острова
+    await expandMini(page);
     await expect(
       page.getByRole('contentinfo', { name: 'Плеер' }).getByRole('button', { name: 'Перемешать' }),
     ).toHaveAttribute('aria-pressed', 'true');

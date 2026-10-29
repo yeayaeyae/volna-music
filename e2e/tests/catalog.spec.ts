@@ -9,7 +9,7 @@ import {
   registerViaApi,
   test,
 } from '../support/fixtures';
-import { audioState, installAudioSpy } from '../support/player';
+import { audioState, installAudioSpy, openFullPlayer } from '../support/player';
 
 interface Track {
   id: number;
@@ -411,7 +411,7 @@ test.describe('гость и воспроизведение каталога', (
     await page.goto(`/album/${album.id}`);
     await page.getByRole('button', { name: new RegExp(`Воспроизвести: ${track.title}`) }).click();
     await expect.poll(async () => (await audioState(page))?.paused).toBe(false);
-    await page.getByRole('button', { name: /Открыть плеер/ }).click();
+    await openFullPlayer(page);
     const dialog = page.getByRole('dialog', { name: 'Плеер' });
     await expect(dialog.getByText(/Лицензия: CC0/)).toBeVisible();
     await dialog.getByRole('link', { name: album.artist.name }).click();

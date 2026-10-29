@@ -71,7 +71,8 @@
 
   /* геометрия оболочки */
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --player-h: 4rem;
+  /* место под остров: 68 px капсулы + отступы; над ним на телефоне стоит нижняя навигация */
+  --player-h: 5.75rem;
   --nav-h: 3.75rem;
   --touch: 44px;
 
@@ -552,82 +553,6 @@ button:disabled {
 }
 
 /* ───────── Мини-плеер ───────── */
-.only-desktop {
-  display: none;
-}
-
-.mini-player {
-  position: fixed;
-  inset: auto 0 0 0;
-  z-index: 30;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-2);
-  height: calc(var(--player-h) + var(--safe-b));
-  padding: 0 var(--sp-3) var(--safe-b);
-  background: var(--surface-2);
-  border-top: 1px solid var(--border);
-  backdrop-filter: blur(12px);
-}
-
-.mini-player__bar {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  background: var(--track);
-}
-
-.mini-player__bar-fill {
-  height: 100%;
-  background: var(--accent);
-}
-
-.mini-player__track {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  min-width: 0;
-  min-height: var(--touch);
-  padding: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-}
-
-.mini-player__info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.mini-player__title,
-.mini-player__artist {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.mini-player__title {
-  font-weight: 600;
-}
-
-.mini-player__artist {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.mini-player__center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.mini-player__buttons {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
 
 .seekbar {
   display: flex;
@@ -656,61 +581,6 @@ button:disabled {
 }
 
 /* ───────── Полноэкранный плеер ───────── */
-.full-player {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-3) var(--sp-5) calc(var(--sp-5) + var(--safe-b));
-  overflow-y: auto;
-  background: var(--bg);
-}
-
-.full-player__top {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  width: 100%;
-}
-
-.full-player__meta {
-  width: 100%;
-  max-width: 24rem;
-  text-align: center;
-}
-
-.full-player__title {
-  font-size: 1.375rem;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.full-player__album {
-  font-size: 0.875rem;
-}
-
-.full-player .seekbar {
-  max-width: 24rem;
-}
-
-.full-player__controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-2);
-}
-
-.full-player__volume {
-  width: 100%;
-  max-width: 24rem;
-}
-
-.full-player__volume .volume {
-  max-width: none;
-}
 
 /* ───────── Диалоги и тосты ───────── */
 .modal-backdrop {
@@ -1692,16 +1562,6 @@ button:disabled {
   text-decoration: underline;
 }
 
-.full-player__license {
-  margin: var(--sp-2) 0 0;
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-}
-
-.full-player__meta a {
-  color: inherit;
-}
-
 .search-box {
   margin: var(--sp-3) 0;
 }
@@ -1798,10 +1658,6 @@ button:disabled {
 }
 
 @media (min-width: 721px) {
-  :root {
-    --player-h: 5.25rem;
-  }
-
   .topbar {
     justify-content: flex-end;
     padding: var(--sp-3) var(--sp-5) 0;
@@ -1809,34 +1665,6 @@ button:disabled {
 
   .topbar__brand {
     display: none;
-  }
-
-  .only-desktop {
-    display: flex;
-    align-items: center;
-  }
-
-  .mini-player {
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, 2fr) minmax(0, 1fr);
-    padding: 0 var(--sp-4) var(--safe-b);
-  }
-
-  .mini-player__center {
-    gap: 0;
-    min-width: 0;
-  }
-
-  .mini-player__seek {
-    width: 100%;
-    max-width: 36rem;
-  }
-
-  .mini-player__bar {
-    display: none;
-  }
-
-  .mini-player__side {
-    justify-content: flex-end;
   }
 
   .toast-host {
@@ -1859,12 +1687,13 @@ button:disabled {
     padding-bottom: calc(var(--player-h) + var(--nav-h) + var(--safe-b));
   }
 
+  /* навигация прижата к низу экрана, остров плеера плавает над ней */
   .sidebar {
     position: fixed;
-    inset: auto 0 calc(var(--player-h) + var(--safe-b)) 0;
+    inset: auto 0 0 0;
     z-index: 20;
-    height: var(--nav-h);
-    padding: 0 var(--sp-1);
+    height: calc(var(--nav-h) + var(--safe-b));
+    padding: 0 var(--sp-1) var(--safe-b);
     border-top: 1px solid var(--border);
   }
 
@@ -1957,13 +1786,6 @@ button:disabled {
 
 .like-btn--on {
   color: var(--accent-text);
-}
-
-.full-player__actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-2);
 }
 
 .input--area {
@@ -2388,21 +2210,12 @@ html[data-vt='page'] .mini-player {
   view-transition-name: mini-player;
 }
 
-html[data-vt='player'] .cover--flight {
-  view-transition-name: player-cover;
-}
-
 ::view-transition-old(root) {
   animation: vt-out 180ms var(--ease) both;
 }
 
 ::view-transition-new(root) {
   animation: vt-in 300ms var(--ease) both;
-}
-
-::view-transition-group(player-cover) {
-  animation-duration: 350ms;
-  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @keyframes vt-out {
@@ -2665,49 +2478,10 @@ html[data-vt='player'] .cover--flight {
 }
 
 /* ───────── Мини-плеер и полноэкранный плеер ───────── */
-.mini-player {
-  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
-  backdrop-filter: blur(22px) saturate(1.5);
-}
-
-.mini-player__bar-fill {
-  width: 100%;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 250ms linear;
-}
-
-.full-player {
-  background:
-    radial-gradient(
-      120% 55% at 50% 0%,
-      color-mix(in srgb, var(--accent) 30%, transparent),
-      transparent 72%
-    ),
-    var(--bg);
-  animation: sheet-in var(--dur-3) var(--ease);
-}
-
-html[data-vt] .full-player {
-  animation: none;
-}
-
-@keyframes sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(6%);
-  }
-}
 
 .cover--xl {
   border-radius: var(--radius-lg);
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
-}
-
-.full-player__title {
-  font-size: 1.625rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
 }
 
 /* ───────── Диалоги, меню, тосты ───────── */
@@ -3605,46 +3379,11 @@ html[data-vt] .full-player {
   transform: translateX(-50%);
 }
 
-.only-narrow {
-  display: none;
-}
-
-@media (min-width: 481px) and (max-width: 720px) {
-  .only-narrow {
-    display: block;
-  }
-}
-
-.volume-pop {
-  position: relative;
-}
-
-.volume-pop__panel {
-  position: absolute;
-  bottom: calc(100% + 0.5rem);
-  left: 50%;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 3rem;
-  margin-left: -1.5rem;
-  padding: var(--sp-2) 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-solid);
-  box-shadow: var(--shadow);
-  animation: pop-in var(--dur-2) var(--ease);
-}
-
 .seekbar__time {
   color: var(--muted);
 }
 
 /* ползунок перемотки в мини-плеере занимает всю свободную ширину между временем */
-.mini-player__seek .range-wrap {
-  flex: 1;
-}
 
 /* ───────── «Моя волна» ───────── */
 .wave-hero {
@@ -4032,280 +3771,9 @@ html[data-vt] .full-player {
 }
 
 /* ───────── Караоке: экран «Текст» ───────── */
-.full-player__layout {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-4);
-  width: 100%;
-}
-
-.full-player__stage {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-}
-
-.full-player__console {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-4);
-  width: 100%;
-}
 
 /* телефон: текст вместо обложки, компактная консоль */
-.full-player[data-lyrics='true'] {
-  overflow: hidden;
-}
-
-.full-player[data-lyrics='true'] .full-player__layout {
-  flex: 1 1 0;
-  min-height: 0;
-}
-
-.full-player[data-lyrics='true'] .full-player__stage,
-.full-player[data-lyrics='true'] .full-player__album,
-.full-player[data-lyrics='true'] .full-player__license,
-.full-player[data-lyrics='true'] .full-player__volume {
-  display: none;
-}
-
-.full-player[data-lyrics='true'] .full-player__console {
-  gap: var(--sp-2);
-}
-
-.lyrics {
-  --lyrics-past: color-mix(in srgb, var(--text) 56%, transparent);
-  --lyrics-future: color-mix(in srgb, var(--text) 68%, transparent);
-  --lyrics-unsung: color-mix(in srgb, var(--text) 60%, transparent);
-  position: relative;
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  width: 100%;
-  min-height: 0;
-  max-width: 44rem;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: linear-gradient(
-    165deg,
-    color-mix(in srgb, var(--lyrics-c, var(--accent)) 38%, var(--hero-base)),
-    color-mix(in srgb, var(--lyrics-c, var(--accent)) 14%, var(--hero-base))
-  );
-  color: var(--text);
-}
-
-.lyrics__status,
-.lyrics__note {
-  margin: 0;
-  padding: var(--sp-3) var(--sp-4) 0;
-  color: var(--text);
-  font-size: 0.875rem;
-}
-
-.lyrics__note {
-  font-weight: 600;
-}
-
-.lyrics__scroll {
-  position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  padding: 0 var(--sp-4);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  container-type: size;
-  scrollbar-width: thin;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 88%, transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 88%, transparent);
-}
-
-.lyrics__scroll--plain {
-  container-type: normal;
-  padding-block: var(--sp-3) var(--sp-5);
-  font-size: 1.1875rem;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.lyrics__scroll:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: -2px;
-}
-
-.lyrics__stanza {
-  margin: 0 0 1.25em;
-}
-
-.lyrics__lines {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25em;
-  margin: 0;
-  padding: 30vh 0 50vh;
-  padding-block: 30cqh 60cqh;
-  list-style: none;
-}
-
-.lyrics__item {
-  margin: 0;
-  padding-right: 8%;
-}
-
-.lyrics__line {
-  display: block;
-  width: 100%;
-  padding: 0.25em 0.4em;
-  margin-inline: -0.4em;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--lyrics-future);
-  font: inherit;
-  font-size: clamp(1.375rem, 4vw + 0.6rem, 2.125rem);
-  font-weight: 800;
-  line-height: 1.22;
-  letter-spacing: -0.01em;
-  text-align: left;
-  overflow-wrap: break-word;
-  cursor: pointer;
-  transform-origin: left center;
-  transition:
-    transform var(--dur-3) var(--ease),
-    color var(--dur-3) var(--ease);
-}
-
-.lyrics__item[data-state='past'] .lyrics__line {
-  color: var(--lyrics-past);
-}
-
-.lyrics__item[data-state='current'] .lyrics__line {
-  color: var(--text);
-  transform: scale(1.08);
-}
-
-.lyrics__line:hover {
-  color: var(--text);
-}
-
-.lyrics__line:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
-}
 
 /* пословная заливка: --p (0..1) меняет скрипт у активного слова */
-.lyrics__item[data-state='current'] .lyrics__word {
-  --p: 0;
-  color: transparent;
-  background-image: linear-gradient(
-    90deg,
-    var(--text) calc(var(--p) * 100%),
-    var(--lyrics-unsung) calc(var(--p) * 100%)
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-
-.lyrics__item--pause {
-  padding-block: 0.3em;
-  color: var(--lyrics-past);
-  font-size: 1.5rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.lyrics__item--pause[data-state='current'] {
-  color: var(--text);
-}
-
-.lyrics__item--pause[data-state='current'] .lyrics__notes span {
-  display: inline-block;
-  animation: lyrics-pulse 1.2s ease-in-out infinite;
-}
-
-.lyrics__notes span:nth-child(2) {
-  animation-delay: 0.2s !important;
-}
-
-.lyrics__notes span:nth-child(3) {
-  animation-delay: 0.4s !important;
-}
-
-@keyframes lyrics-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.9);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
-}
-
-.lyrics__return {
-  position: absolute;
-  bottom: var(--sp-3);
-  left: 50%;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: var(--touch);
-  padding: 0 var(--sp-4);
-  transform: translateX(-50%);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-solid);
-  box-shadow: var(--shadow);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.lyrics__return:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
-}
 
 /* десктоп: две колонки - обложка с управлением слева, текст справа */
-@media (min-width: 900px) {
-  .full-player[data-lyrics='true'] .full-player__layout {
-    display: grid;
-    grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'stage lyrics'
-      'console lyrics';
-    align-items: stretch;
-    justify-content: center;
-    gap: var(--sp-4) var(--sp-5);
-    max-width: 72rem;
-  }
-
-  .full-player[data-lyrics='true'] .full-player__stage {
-    display: flex;
-    grid-area: stage;
-    align-items: center;
-    min-height: 0;
-  }
-
-  .full-player[data-lyrics='true'] .full-player__console {
-    grid-area: console;
-  }
-
-  .full-player[data-lyrics='true'] .lyrics {
-    grid-area: lyrics;
-    max-width: none;
-  }
-
-  .full-player[data-lyrics='true'] .full-player__album,
-  .full-player[data-lyrics='true'] .full-player__license,
-  .full-player[data-lyrics='true'] .full-player__volume {
-    display: block;
-  }
-}

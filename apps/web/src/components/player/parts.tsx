@@ -86,7 +86,8 @@ function useBufferedEnd(): number {
   return end;
 }
 
-export function SeekBar() {
+/** Сам ползунок перемотки (input range): им пользуются полоска в острове и SeekBar. */
+export function SeekSlider() {
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
   const hasTrack = usePlayerStore((s) => s.index >= 0);
@@ -102,25 +103,40 @@ export function SeekBar() {
   const { tip, handlers } = useRangeTip((f) => formatTime(f * max));
 
   return (
+    <div className="range-wrap" {...handlers}>
+      <input
+        className="range range--seek"
+        type="range"
+        min={0}
+        max={max}
+        step={1}
+        value={value}
+        style={style}
+        disabled={!hasTrack || !(duration > 0)}
+        aria-label="Перемотка"
+        aria-valuetext={`${formatTime(value)} из ${formatTime(duration)}`}
+        onChange={(e) => seek(Number(e.target.value))}
+      />
+      <RangeTip tip={duration > 0 ? tip : null} />
+    </div>
+  );
+}
+
+/** Текущее время и длительность трека (для подписей под ползунком). */
+export function useTimes(): { position: string; total: string } {
+  const currentTime = usePlayerStore((s) => s.currentTime);
+  const duration = usePlayerStore((s) => s.duration);
+  const max = duration > 0 ? duration : 1;
+  return { position: formatTime(Math.min(currentTime, max)), total: formatTime(duration) };
+}
+
+export function SeekBar() {
+  const { position, total } = useTimes();
+  return (
     <div className="seekbar">
-      <span className="seekbar__time">{formatTime(value)}</span>
-      <div className="range-wrap" {...handlers}>
-        <input
-          className="range range--seek"
-          type="range"
-          min={0}
-          max={max}
-          step={1}
-          value={value}
-          style={style}
-          disabled={!hasTrack || !(duration > 0)}
-          aria-label="Перемотка"
-          aria-valuetext={`${formatTime(value)} из ${formatTime(duration)}`}
-          onChange={(e) => seek(Number(e.target.value))}
-        />
-        <RangeTip tip={duration > 0 ? tip : null} />
-      </div>
-      <span className="seekbar__time">{formatTime(duration)}</span>
+      <span className="seekbar__time">{position}</span>
+      <SeekSlider />
+      <span className="seekbar__time">{total}</span>
     </div>
   );
 }
@@ -215,51 +231,6 @@ export function VolumeControl() {
   );
 }
 
-/** Громкость в поповере (узкие экраны): кнопка-динамик открывает вертикальный ползунок. */
-export function VolumePopover() {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const volume = usePlayerStore((s) => s.volume);
-  const muted = usePlayerStore((s) => s.muted);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: globalThis.PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  return (
-    <div ref={rootRef} className="volume-pop">
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label="Регулятор громкости"
-        aria-expanded={open}
-        aria-haspopup="true"
-        onClick={() => setOpen((v) => !v)}
-      >
-        <VolumeIcon level={muted ? 0 : volume} size={20} />
-      </button>
-      {open && (
-        <div className="volume-pop__panel" role="group" aria-label="Громкость">
-          <VolumeSlider vertical />
-          <MuteButton size={18} />
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function ShuffleButton() {
   const shuffle = usePlayerStore((s) => s.shuffle);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
@@ -298,49 +269,65 @@ export function RepeatButton() {
   );
 }
 
-export function TransportButtons({ large = false }: { large?: boolean }) {
+export function PrevButton({ size = 20, className = '' }: { size?: number; className?: string }) {
+  const hasTrack = usePlayerStore((s) => s.index >= 0);
+  const prev = usePlayerStore((s) => s.prev);
+  return (
+    <button
+      type="button"
+      className={`icon-btn ${className}`.trim()}
+      aria-label="Предыдущий трек"
+      disabled={!hasTrack}
+      onClick={prev}
+    >
+      <SkipBack size={size} aria-hidden="true" />
+    </button>
+  );
+}
+
+export function NextButton({ size = 20, className = '' }: { size?: number; className?: string }) {
+  const hasTrack = usePlayerStore((s) => s.index >= 0);
+  const next = usePlayerStore((s) => s.next);
+  return (
+    <button
+      type="button"
+      className={`icon-btn ${className}`.trim()}
+      aria-label="Следующий трек"
+      disabled={!hasTrack}
+      onClick={next}
+    >
+      <SkipForward size={size} aria-hidden="true" />
+    </button>
+  );
+}
+
+export function PlayButton({
+  size = 20,
+  large = false,
+  className = '',
+}: {
+  size?: number;
+  large?: boolean;
+  className?: string;
+}) {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const hasTrack = usePlayerStore((s) => s.index >= 0);
   const isLoading = usePlayerStore((s) => s.isLoading);
   const toggle = usePlayerStore((s) => s.toggle);
-  const next = usePlayerStore((s) => s.next);
-  const prev = usePlayerStore((s) => s.prev);
-  const size = large ? 28 : 20;
-
   return (
-    <>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label="Предыдущий трек"
-        disabled={!hasTrack}
-        onClick={prev}
-      >
-        <SkipBack size={size} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className={`play-btn${large ? ' play-btn--large' : ''}${isLoading ? ' play-btn--loading' : isPlaying ? ' play-btn--playing' : ''}`}
-        aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-        aria-busy={isLoading || undefined}
-        disabled={!hasTrack}
-        onClick={toggle}
-      >
-        {/* обе иконки в DOM: при смене состояния они перетекают друг в друга (transform + opacity) */}
-        <span className={`morph${isPlaying ? ' morph--on' : ''}`} aria-hidden="true">
-          <Play className="morph__a" size={size} fill="currentColor" />
-          <Pause className="morph__b" size={size} fill="currentColor" />
-        </span>
-      </button>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label="Следующий трек"
-        disabled={!hasTrack}
-        onClick={next}
-      >
-        <SkipForward size={size} aria-hidden="true" />
-      </button>
-    </>
+    <button
+      type="button"
+      className={`play-btn${large ? ' play-btn--large' : ''}${isLoading ? ' play-btn--loading' : isPlaying ? ' play-btn--playing' : ''} ${className}`.trim()}
+      aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+      aria-busy={isLoading || undefined}
+      disabled={!hasTrack}
+      onClick={toggle}
+    >
+      {/* обе иконки в DOM: при смене состояния они перетекают друг в друга (transform + opacity) */}
+      <span className={`morph${isPlaying ? ' morph--on' : ''}`} aria-hidden="true">
+        <Play className="morph__a" size={size} fill="currentColor" />
+        <Pause className="morph__b" size={size} fill="currentColor" />
+      </span>
+    </button>
   );
 }

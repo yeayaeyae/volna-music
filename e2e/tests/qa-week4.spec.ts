@@ -20,7 +20,7 @@ import {
   test,
   uniqueEmail,
 } from '../support/fixtures';
-import { audioState, installAudioSpy } from '../support/player';
+import { audioState, installAudioSpy, expandMini } from '../support/player';
 
 const SHOTS = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -346,6 +346,7 @@ test.describe('сердечки', () => {
     await expect
       .poll(async () => (await audioState(page))?.currentTime ?? 0, { timeout: 20_000 })
       .toBeGreaterThan(0.2);
+    await expandMini(page);
     const mini = page
       .locator('.mini-player, [class*="mini"]')
       .getByRole('button', { name: /^Нравится/ })
@@ -1104,6 +1105,7 @@ test.describe('360 px', () => {
     await expect
       .poll(async () => (await audioState(page))?.currentTime ?? 0, { timeout: 20_000 })
       .toBeGreaterThan(0.2);
+    await expandMini(page);
     const h = page.getByRole('button', { name: /^Нравится/ }).last();
     const box = (await h.boundingBox())!;
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
