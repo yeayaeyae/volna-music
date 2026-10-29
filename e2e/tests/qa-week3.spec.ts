@@ -178,8 +178,8 @@ test.describe('главная: полки', () => {
       .getByRole('button', { name: /Слушать|Воспроизвести/ });
     test.skip((await playButtons.count()) === 0, 'нет кнопки воспроизведения на карточке альбома');
     await playButtons.first().click({ force: true });
-    await expect(page.getByRole('dialog', { name: 'Войдите, чтобы слушать' })).toBeVisible();
-    expect(calls).toEqual([]);
+    await expect.poll(() => calls.length).toBeGreaterThan(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
 
@@ -467,10 +467,10 @@ test.describe('гость', () => {
   }) => {
     const { album, track } = await findAlbum(page);
     await page.goto(`/album/${album.id}`);
-    const trigger = page.getByRole('button', { name: new RegExp(`Воспроизвести: ${track.title}`) });
+    const trigger = page.getByRole('button', { name: new RegExp(`Нравится: ${track.title}`) });
     await trigger.focus();
     await page.keyboard.press('Enter');
-    const dialog = page.getByRole('dialog', { name: 'Войдите, чтобы слушать' });
+    const dialog = page.getByRole('dialog', { name: 'Войдите, чтобы сохранять музыку' });
     await expect(dialog).toBeVisible();
     await shotW3(page, 'desktop-login-prompt');
     for (let i = 0; i < 8; i++) {
@@ -490,7 +490,7 @@ test.describe('гость', () => {
     await expect(dialog).toHaveCount(0);
   });
 
-  test('гость играет свой файл, пытается включить трек каталога: диалог, а свой файл продолжает играть', async ({
+  test('гость играет свой файл, затем включает трек каталога: без диалога, трек играет', async ({
     page,
   }) => {
     await installAudioSpy(page);
@@ -518,10 +518,9 @@ test.describe('гость', () => {
       .locator('.track-row__main')
       .first()
       .click();
-    await expect(page.getByRole('dialog', { name: 'Войдите, чтобы слушать' })).toBeVisible();
-    expect(streamCalls).toEqual([]);
-    await page.keyboard.press('Escape');
-    expect((await audioState(page))?.paused).toBe(false);
+    await expect.poll(() => streamCalls.length).toBeGreaterThan(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(async () => (await audioState(page))?.paused).toBe(false);
   });
 
   test('после входа через диалог гость возвращается на страницу, откуда пришёл (поиск с запросом)', async ({
@@ -533,7 +532,7 @@ test.describe('гость', () => {
     const url = `/search?q=${encodeURIComponent('ледяной')}`;
     await page.goto(url);
     await page
-      .getByRole('button', { name: /Воспроизвести: Ледяной берег/ })
+      .getByRole('button', { name: /Нравится: Ледяной берег/ })
       .first()
       .click();
     await page.getByRole('dialog').getByRole('link', { name: 'Войти' }).click();
@@ -1078,7 +1077,9 @@ test.describe('axe-core на новых страницах (обе темы)', (
     }
   }
 
-  test('диалог «Войдите, чтобы слушать» и играющий трек в обеих темах', async ({ page }) => {
+  test('диалог «Войдите, чтобы сохранять музыку» и играющий трек в обеих темах', async ({
+    page,
+  }) => {
     for (const light of [false, true]) {
       await page.addInitScript(
         (a) => {
@@ -1089,10 +1090,12 @@ test.describe('axe-core на новых страницах (обе темы)', (
       const { album, track } = await findAlbum(page);
       await page.goto(`/album/${album.id}`);
       await page
-        .getByRole('button', { name: new RegExp(`Воспроизвести: ${track.title}`) })
+        .getByRole('button', { name: new RegExp(`Нравится: ${track.title}`) })
         .first()
         .click();
-      await expect(page.getByRole('dialog', { name: 'Войдите, чтобы слушать' })).toBeVisible();
+      await expect(
+        page.getByRole('dialog', { name: 'Войдите, чтобы сохранять музыку' }),
+      ).toBeVisible();
       const res = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
         .analyze();
@@ -1171,11 +1174,14 @@ test.describe('клавиатура', () => {
   }) => {
     const { album } = await findAlbum(page);
     await page.goto(`/artist/${album.artist.slug}`);
-    await page.getByRole('button', { name: 'Слушать', exact: true }).focus();
+    const heartBtn = page.getByRole('button', { name: /^Нравится/ }).first();
+    await heartBtn.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('dialog', { name: 'Войдите, чтобы слушать' })).toBeVisible();
+    await expect(
+      page.getByRole('dialog', { name: 'Войдите, чтобы сохранять музыку' }),
+    ).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Слушать', exact: true })).toBeFocused();
+    await expect(heartBtn).toBeFocused();
   });
 
   test('ссылка «Пропустить навигацию» или landmark main/nav есть на каталожных страницах', async ({
@@ -1408,14 +1414,17 @@ test.describe('устойчивость', () => {
     await expect(page.getByText('Не удалось воспроизвести трек')).toHaveCount(0);
   });
 
-  test('360 px: диалог «Войдите, чтобы слушать» помещается в экран, кнопки не меньше 44 px', async ({
+  test('360 px: диалог «Войдите, чтобы сохранять музыку» помещается в экран, кнопки не меньше 44 px', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     const { album } = await findAlbum(page);
     await page.goto(`/album/${album.id}`);
-    await page.getByRole('button', { name: 'Слушать', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Войдите, чтобы слушать' });
+    await page
+      .getByRole('button', { name: /^Нравится/ })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Войдите, чтобы сохранять музыку' });
     await expect(dialog).toBeVisible();
     const box = (await dialog.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);

@@ -66,7 +66,7 @@ export function LoginPage() {
   return (
     <section className="auth-page">
       <h1>Вход</h1>
-      <p className="muted">Войдите, чтобы сохранять музыку и оформление в профиле.</p>
+      <p className="muted">Войдите, чтобы сохранять любимые треки, плейлисты и оформление.</p>
 
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
         <TextField

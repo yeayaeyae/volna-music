@@ -85,7 +85,7 @@ export function createApp(options: AppOptions = {}) {
 
   // Лимиты частоты - до разбора тела: считаются все запросы (в т.ч. с битым JSON),
   // а тяжёлые тела не разбираются после исчерпания лимита.
-  const { authLimiter, refreshLimiter } = createAuthLimiters({
+  const { authLimiter, refreshLimiter, guestStreamLimiter } = createAuthLimiters({
     ...defaultRateLimitConfig(),
     ...options.rateLimit,
   });
@@ -103,7 +103,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/auth', createAuthRouter());
   app.use('/api/me', meRouter);
   app.use('/api/playlists', createPlaylistsRouter());
-  app.use('/api/tracks', createStreamRouter());
+  app.use('/api/tracks', createStreamRouter(guestStreamLimiter));
   app.use('/api', createCatalogRouter());
   app.use('/media', createMediaRouter());
 

@@ -74,11 +74,10 @@ describe('GET /api/tracks/:id/stream-url', () => {
     expect(expiresAt - before).toBeLessThanOrEqual((STREAM_TOKEN_TTL_SEC + 5) * 1000);
   });
 
-  it('без входа - 401, с неверным токеном - 401', async () => {
+  it('без входа - 200 (гость), с неверным токеном - 401', async () => {
     const track = await createTrack();
     const guest = await request(app).get(`/api/tracks/${track.id}/stream-url`);
-    expect(guest.status).toBe(401);
-    expect(guest.body.error.code).toBe('UNAUTHORIZED');
+    expect(guest.status).toBe(200);
     expect((await streamUrlFor(track.id, 'garbage')).status).toBe(401);
   });
 

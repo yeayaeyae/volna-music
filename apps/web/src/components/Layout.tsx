@@ -7,6 +7,7 @@ import { useMediaSession } from '../player/useMediaSession';
 import { usePlayerHotkeys } from '../player/usePlayerHotkeys';
 import { ToastHost } from '../toast/ToastHost';
 import { AccountMenu } from './AccountMenu';
+import { Footer } from './Footer';
 import { LoginPromptDialog } from './LoginPromptDialog';
 import { MiniPlayer } from './MiniPlayer';
 import { ServiceStatus } from './ServiceStatus';
@@ -76,6 +77,7 @@ export function Layout() {
           <div className="page" key={pathname}>
             <Outlet />
           </div>
+          <Footer />
         </main>
         <ServiceStatus />
       </div>

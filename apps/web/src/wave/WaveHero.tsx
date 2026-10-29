@@ -1,7 +1,5 @@
 import { Pause, Play } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
-import { useAuth } from '../auth/useAuth';
 import { usePlayerStore } from '../player/playerStore';
 import { isWaveTrack, startWave } from './waveSession';
 
@@ -31,8 +29,6 @@ const LAYERS = [
  * Движение только на transform; при prefers-reduced-motion CSS отключает анимацию.
  */
 export function WaveHero() {
-  const { status } = useAuth();
-  const navigate = useNavigate();
   const [starting, setStarting] = useState(false);
   const active = usePlayerStore((s) => isWaveTrack(s));
   const playing = usePlayerStore((s) => s.isPlaying);
@@ -42,11 +38,6 @@ export function WaveHero() {
   async function onClick() {
     if (active) {
       toggle();
-      return;
-    }
-    // каталог играет только для вошедших: гость идёт на вход и возвращается на главную
-    if (status === 'guest') {
-      navigate('/login', { state: { from: '/' } });
       return;
     }
     setStarting(true);

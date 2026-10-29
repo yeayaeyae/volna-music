@@ -296,6 +296,7 @@
   "genres": [{ "slug": "rock", "name": "Рок" }],
   "coverUrl": "/media/covers/jamendo/4.jpg",
   "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
   "attribution": "Автор: Волна, Jamendo",
   "source": "jamendo",
   "playCount": 120,
@@ -304,7 +305,7 @@
 ```
 
 - `artists` — главные (`main`) первыми, затем `feat`; не пуст. `genres` — по алфавиту, может быть пустым.
-- `trackNumber`, `album`, `license`, `attribution` отсутствуют в JSON, если значения нет (трек вне альбома, свой трек без лицензии).
+- `license` — короткий код лицензии, `licenseUrl` — страница лицензии (только для CC-кодов, у демо-контента нет), `attribution` — строка автора/источника для показа. `trackNumber`, `album`, `license`, `licenseUrl`, `attribution` отсутствуют в JSON, если значения нет (трек вне альбома, свой трек без лицензии).
 - `coverUrl` — обложка альбома трека (`/media/covers/<cover_key>`) или `null`. Файл по этому пути отдаёт media-часть сервера.
 - `source` — `local` · `jamendo`. `durationSec` — секунды или `null`. `streamUrl` — относительный путь потока (см. раздел стриминга).
 
@@ -322,7 +323,7 @@
 }
 ```
 
-`type` — `album` · `single` · `ep`; `releaseDate` — `YYYY-MM-DD` или `null`; `coverUrl` — `string | null`. `AlbumDetailDto` = `AlbumDto` + `tracks: TrackDto[]` (только видимые, по `trackNumber` по возрастанию, треки без номера — в конце по `id`).
+`license` и `licenseUrl` (опционально, как у `TrackDto`) присутствуют, только если у всех видимых треков альбома одна и та же лицензия. `type` — `album` · `single` · `ep`; `releaseDate` — `YYYY-MM-DD` или `null`; `coverUrl` — `string | null`. `AlbumDetailDto` = `AlbumDto` + `tracks: TrackDto[]` (только видимые, по `trackNumber` по возрастанию, треки без номера — в конце по `id`).
 
 `ArtistDto`:
 
@@ -436,17 +437,17 @@
 
 Хранилище абстрагировано драйвером (`STORAGE_DRIVER=local|s3`): `local` — папка `MEDIA_LOCAL_DIR` (разработка и тесты, Docker не нужен), `s3` — MinIO (production). Контракт для клиента одинаков: аудио всегда запрашивается через `GET /api/tracks/:id/stream`.
 
-Элемент `<audio>` не умеет слать заголовок `Authorization`, поэтому доступ выдаётся короткоживущей ссылкой: клиент вызывает `stream-url` (с Bearer), получает `url` и ставит его в `audio.src`.
+Слушать можно без входа (гость). Элемент `<audio>` не умеет слать заголовок `Authorization`, поэтому доступ выдаётся короткоживущей ссылкой: клиент вызывает `stream-url` (с Bearer, если он есть), получает `url` и ставит его в `audio.src`.
 
 ### GET /api/tracks/:id/stream-url
 
-Требует Bearer access. Трек должен быть виден по правилам каталога (раздел «Правила видимости»): `published`, главный артист существует и не удалён.
+Bearer необязателен (`optionalAuth`): гость тоже получает ссылку. Если заголовок `Authorization` передан, он должен быть валидным (иначе 401). Трек должен быть виден по правилам каталога (раздел «Правила видимости»): `published`, главный артист существует и не удалён. Гостевой лимит: `RATE_LIMIT_GUEST_STREAM_MAX` (по умолчанию 120) запросов за окно на IP, сверх лимита 429 `RATE_LIMITED`; запросы с Bearer лимитом не ограничиваются.
 
 Ответ `200`: `{ "data": { "url": "/api/tracks/42/stream?token=<jwt>", "expiresAt": "2026-10-27T12:30:00.000Z" } }`.
 
-`token` — JWT HS256 (секрет `JWT_ACCESS_SECRET`, `aud = "stream"`, claims `sub` = id пользователя, `tid` = id трека), TTL 30 минут (1800 с). Он не годится как access-токен и наоборот, привязан к одному треку. `url` относительный (тот же origin, что и API). Токен в query не пишется в логи (сервер вырезает `token` из URL запроса перед логированием, в том числе когда имя параметра записано в процент-кодировке, например `%74oken`).
+`token` — JWT HS256 (секрет `JWT_ACCESS_SECRET`, `aud = "stream"`, claims `sub` = id пользователя или `"guest"`, `tid` = id трека), TTL 30 минут (1800 с). Он не годится как access-токен и наоборот, привязан к одному треку. `url` относительный (тот же origin, что и API). Токен в query не пишется в логи (сервер вырезает `token` из URL запроса перед логированием, в том числе когда имя параметра записано в процент-кодировке, например `%74oken`).
 
-Ошибки: 401 `UNAUTHORIZED`, 403 `ACCOUNT_BLOCKED`, 404 `NOT_FOUND` (нет трека, статус не `published`, некорректный id).
+Ошибки: 401 `UNAUTHORIZED` (только при невалидном переданном Bearer), 403 `ACCOUNT_BLOCKED`, 404 `NOT_FOUND` (нет трека, статус не `published`, некорректный id), 429 `RATE_LIMITED` (гость).
 
 ### GET /api/tracks/:id/stream
 
@@ -475,7 +476,7 @@
 
 ### POST /api/tracks/:id/listen
 
-Требует Bearer access. Фиксирует прослушивание (история `listens`, счётчик `play_count`).
+Bearer необязателен. Гость (без `Authorization`) получает `200 { recorded: false, counted: false }`, ничего не пишется (ни `listens`, ни `play_count`); трек при этом проверяется на видимость (404). Для авторизованного фиксирует прослушивание (история `listens`, счётчик `play_count`).
 
 Тело: `{ "secondsPlayed": 42, "source": "album" }`. `secondsPlayed` — целое 0…86400; `source` — `wave` · `playlist` · `album` · `artist` · `genre` · `search` · `home` · `collection` · `history` (контекст запуска: откуда начато воспроизведение; значение вне списка — 400 `VALIDATION_ERROR`, поле `source`).
 
@@ -514,7 +515,7 @@
 
 Отчёт: `{ imported, updated, skipped, skippedReasons, audioCopied, coversCopied, failed, requests }`. Идемпотентность — по `(source='jamendo', external_id)` у артистов, альбомов и треков. Берутся только треки с CC-лицензией (`license_ccurl` — валидный http(s) URL с хостом `creativecommons.org` или `www.creativecommons.org` и путём `/licenses/*` или `/publicdomain/zero/*`; вхождение строки в чужой адрес не считается) и непустой аудиоссылкой. Повторный импорт не меняет `deleted_at` у артистов, альбомов и треков: мягко удалённое остаётся удалённым. Невалидная дата выпуска (`0000-00-00`, `2020-02-30`) превращается в `null`, трек импортируется, в лог пишется предупреждение. В `tracks.license` пишется короткий код (`CC BY-NC-ND 3.0`), в `tracks.attribution` — «Артист — Трек, Jamendo, CC … (ссылка на лицензию). Источник: ссылка на трек». Лимиты: пауза между запросами `JAMENDO_MIN_INTERVAL_MS` (по умолчанию 600 мс), повторы с экспоненциальной паузой на 429/5xx/сетевые ошибки (до 4 раз, `Retry-After` учитывается). `client_id` не попадает в логи и сообщения об ошибках.
 
-Автоимпорт на старте: `bootstrap.js seed` (при `SEED_ON_START=1`) после демо-сида, если задан `JAMENDO_CLIENT_ID` и в БД меньше 60 треков с `source='jamendo'`, импортирует 60 популярных (`--popular --limit 60`): аудио не копируется (`audio_url` на Jamendo, стрим отдаёт 302), в хранилище копируются только обложки. Ошибки только логируются. CSP режима SERVE_WEB разрешает `https://*.jamendo.com` в `media-src` и `img-src`.
+Автоимпорт на старте: `bootstrap.js seed` (при `SEED_ON_START=1`) первым шагом, если задан `JAMENDO_CLIENT_ID` и в БД меньше 200 треков с `source='jamendo'`, импортирует 60 общих популярных и по 20 популярных в жанрах pop, rock, electronic, hiphop, jazz, classical, ambient, metal, folk, lounge, soundtrack, reggae (потолок 250 jamendo-треков, идемпотентно, сбой одного прохода не отменяет остальные). Теги Jamendo маппятся в основные жанры сида (hiphop→hip-hop, funk→rnb и т.п.); неизвестные теги новых жанров не создают, трек без подходящего тега получает `pop`. Артист-аватар не импортируется (в ответе `/tracks` Jamendo нет картинки артиста). Аудио не копируется (`audio_url` на Jamendo, стрим отдаёт 302), в хранилище копируются только обложки. Ошибки только логируются. CSP режима SERVE_WEB разрешает `https://*.jamendo.com` в `media-src` и `img-src`.
 
 Новая колонка `tracks.audio_url` (внешний URL аудио) и ослабленный CHECK: `published` требует `audio_key` или `audio_url` (миграция `20261027000001-track-audio-url.cjs`).
 
@@ -532,6 +533,8 @@
 | `S3_PRESIGN_TTL_SEC`      | `1800`                                | TTL presigned URL, максимум 3600                    |
 | `JAMENDO_CLIENT_ID`       | пусто                                 | ключ Jamendo API                                    |
 | `JAMENDO_MIN_INTERVAL_MS` | `600`                                 | минимальная пауза между запросами к Jamendo         |
+| `DEMO_CATALOG`            | `off` в production при заданном `JAMENDO_CLIENT_ID`, иначе `on` | `on`/`off`: сид встроенного демо-каталога на старте. При `off` демо-артисты (`demo-rNN`) мягко удаляются, их треки скрываются; Jamendo и `.demo-extra` не затрагиваются |
+| `RATE_LIMIT_GUEST_STREAM_MAX` | `120`                             | лимит `stream-url` для гостей, на IP за окно        |
 
 ---
 

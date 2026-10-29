@@ -1,3 +1,4 @@
+import { useLoginPrompt } from '../../player/loginPrompt';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -72,6 +73,7 @@ describe('сердечки списка и меню «Добавить в пле
 
   it('гостю check не отправляется', () => {
     setGuest();
+    useLoginPrompt.getState().hide();
     const api = mockFetch({});
     setup();
     expect(api.calls).toHaveLength(0);
@@ -149,12 +151,13 @@ describe('сердечки списка и меню «Добавить в пле
     expect(api.calls.some((c) => c.path === '/api/playlists')).toBe(false);
   });
 
-  it('гость уходит на вход с возвратом назад', () => {
+  it('гость видит диалог входа, запросов нет', () => {
     setGuest();
+    useLoginPrompt.getState().hide();
     const api = mockFetch({});
     setup();
     fireEvent.click(screen.getByRole('button', { name: 'Добавить в плейлист: Трек 1' }));
-    expect(screen.getByTestId('location')).toHaveTextContent('/login {"from":"/genre/rock"}');
+    expect(useLoginPrompt.getState().open).toBe(true);
     expect(api.calls).toHaveLength(0);
   });
 });

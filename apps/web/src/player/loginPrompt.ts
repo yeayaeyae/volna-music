@@ -1,8 +1,7 @@
 import { create } from 'zustand';
 
 /**
- * Приглашение «Войдите, чтобы слушать»: каталог доступен гостям, а звук — только вошедшим
- * (docs/API.md: stream-url требует Bearer). Диалог рисует components/LoginPromptDialog.
+ * Приглашение «Войдите, чтобы сохранять музыку»: слушать можно без входа, а лайки, плейлисты и коллекция — только вошедшим. Диалог рисует components/LoginPromptDialog.
  */
 export const useLoginPrompt = create<{ open: boolean; show: () => void; hide: () => void }>(
   (set) => ({

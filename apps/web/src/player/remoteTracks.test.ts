@@ -63,17 +63,16 @@ afterEach(() => {
 });
 
 describe('гость и треки каталога', () => {
-  it('гость: трек каталога не загружается, показывается приглашение войти', async () => {
+  it('гость: трек каталога играет без приглашения войти', async () => {
     auth.useAuthStore.setState({ status: 'guest', accessToken: null, user: null });
     const track = remoteTrack(1);
     state().playQueue([track], 0);
     await flush();
 
-    expect(prompt.useLoginPrompt.getState().open).toBe(true);
-    expect(track.getSrc).not.toHaveBeenCalled();
-    expect(audio().getAttribute('src')).toBeNull();
-    expect(state().isPlaying).toBe(false);
-    expect(state().index).toBe(0); // мини-плеер показывает выбранный трек
+    expect(prompt.useLoginPrompt.getState().open).toBe(false);
+    expect(track.getSrc).toHaveBeenCalled();
+    expect(audio().getAttribute('src')).toBe('/api/tracks/1/stream?token=t');
+    expect(state().isPlaying).toBe(true);
   });
 
   it('вошедший: трек каталога играет без приглашения', async () => {
@@ -85,7 +84,7 @@ describe('гость и треки каталога', () => {
     expect(state().isPlaying).toBe(true);
   });
 
-  it('401 от stream-url (сессия истекла) → приглашение войти, а не «не удалось воспроизвести»', async () => {
+  it('401 от stream-url → обычная ошибка воспроизведения, без приглашения войти', async () => {
     auth.useAuthStore.setState({ status: 'authed', accessToken: 't', user: null });
     const track = remoteTrack(3, {
       getSrc: vi.fn(async () => {
@@ -94,11 +93,11 @@ describe('гость и треки каталога', () => {
     });
     state().playQueue([track], 0);
     await flush();
-    expect(prompt.useLoginPrompt.getState().open).toBe(true);
+    expect(prompt.useLoginPrompt.getState().open).toBe(false);
     expect(state().isPlaying).toBe(false);
   });
 
-  it('смешанная очередь: гость слушает свои файлы, на треке каталога получает приглашение', async () => {
+  it('смешанная очередь: гость слушает и свои файлы, и каталог', async () => {
     auth.useAuthStore.setState({ status: 'guest', accessToken: null, user: null });
     state().playQueue([localTrack('a'), remoteTrack(4)], 0);
     await flush();
@@ -107,9 +106,9 @@ describe('гость и треки каталога', () => {
 
     state().next();
     await flush();
-    expect(prompt.useLoginPrompt.getState().open).toBe(true);
+    expect(prompt.useLoginPrompt.getState().open).toBe(false);
     expect(state().index).toBe(1);
-    expect(audio().getAttribute('src')).toBeNull();
+    expect(audio().getAttribute('src')).toBe('/api/tracks/4/stream?token=t');
   });
 
   it('смешанная очередь у вошедшего: локальный и каталожный треки идут подряд', async () => {

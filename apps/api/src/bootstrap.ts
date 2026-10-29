@@ -10,7 +10,7 @@ import { env } from './config/env.js';
 import { migrateUp } from './db/migrate.js';
 import { sequelize } from './db/sequelize.js';
 import { importPopularIfNeeded } from './integrations/jamendo-popular.js';
-import { seedDemoCatalog } from './media/demo/seed.js';
+import { seedDemoCatalog, unpublishDemoCatalog } from './media/demo/seed.js';
 import { runSeedSteps } from './seed-order.js';
 import { getStorage } from './media/storage.js';
 
@@ -59,6 +59,11 @@ async function seed(): Promise<void> {
       console.log('Сиды жанров и администратора обработаны');
     },
     demo: async () => {
+      if (env.DEMO_CATALOG === 'off') {
+        const { artists } = await unpublishDemoCatalog(sequelize);
+        console.log(`Демо-каталог выключен (DEMO_CATALOG=off): снято с публикации артистов ${artists}`);
+        return;
+      }
       console.log(`Демо-каталог: драйвер хранилища ${storage.driver}`);
       const started = Date.now();
       const report = await seedDemoCatalog({

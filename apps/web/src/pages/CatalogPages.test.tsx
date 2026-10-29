@@ -192,20 +192,26 @@ describe('страница артиста', () => {
     expect(queue[0]?.remote?.context).toBe('artist');
   });
 
-  it('гость жмёт «Слушать» → «Войдите, чтобы слушать» со ссылкой на вход и возвратом на страницу', async () => {
+  it('гость жмёт «Слушать» → очередь запускается без диалога входа', async () => {
     mockFetch({ 'GET /api/artists/volna': () => ok(artist), 'GET /api/health': health });
     renderAt('/artist/volna');
     fireEvent.click(await screen.findByRole('button', { name: 'Слушать' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Войдите, чтобы слушать' });
-    expect(usePlayerStore.getState().queue).toHaveLength(0); // очередь не тронута
+    await waitFor(() => expect(usePlayerStore.getState().queue.length).toBeGreaterThan(0));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('гость жмёт сердечко → диалог входа со ссылкой и возвратом на страницу', async () => {
+    mockFetch({ 'GET /api/artists/volna': () => ok(artist), 'GET /api/health': health });
+    renderAt('/artist/volna');
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Нравится/ }))[0]!);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Войдите, чтобы сохранять музыку' });
     const login = within(dialog).getByRole('link', { name: 'Войти' });
     expect(login).toHaveAttribute('href', '/login');
     fireEvent.click(login);
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login'));
-    expect(
-      screen.queryByRole('dialog', { name: 'Войдите, чтобы слушать' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('404: «Артист не найден»', async () => {

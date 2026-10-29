@@ -5,8 +5,8 @@ import { useLoginPrompt } from '../player/loginPrompt';
 import { useModal } from './useModal';
 
 /**
- * «Войдите, чтобы слушать»: открывается, когда гость пытается запустить трек каталога.
- * Ссылки ведут на /login и /register с возвратом на текущую страницу.
+ * «Войдите, чтобы сохранять музыку»: открывается, когда гость жмёт лайк, «в плейлист» и т. п.
+ * Ссылка ведёт на /login с возвратом на текущую страницу.
  */
 export function LoginPromptDialog() {
   const open = useLoginPrompt((s) => s.open);
@@ -30,18 +30,14 @@ function Dialog() {
         aria-describedby="login-prompt-text"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="login-prompt-title">Войдите, чтобы слушать</h2>
+        <h2 id="login-prompt-title">Войдите, чтобы сохранять музыку</h2>
         <p id="login-prompt-text" className="muted">
-          Каталог открыт для всех, а воспроизведение доступно после входа. Свои файлы из раздела
-          «Мои файлы» можно слушать и без аккаунта.
+          Войдите, чтобы сохранять музыку — это бесплатно.
         </p>
         <div className="modal__actions">
           <button type="button" className="btn btn--secondary" onClick={hide}>
             Не сейчас
           </button>
-          <Link className="btn btn--secondary" to="/register" state={{ from }} onClick={hide}>
-            Зарегистрироваться
-          </Link>
           <Link
             ref={loginRef}
             className="btn btn--primary"

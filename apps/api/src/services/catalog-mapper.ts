@@ -16,6 +16,15 @@ import { albumVisible, artistVisible, select, trackVisible } from './catalog-sql
  * id, которых уже нет или которые стали невидимыми, пропускаются.
  */
 
+/** Код «CC BY-NC-SA 3.0» / «CC0 1.0» -> страница лицензии; иное (демо) -> undefined. */
+export function licenseUrlFor(code: string | null): string | undefined {
+  if (!code) return undefined;
+  const zero = /^CC0 (\d\.\d)$/.exec(code);
+  if (zero) return `https://creativecommons.org/publicdomain/zero/${zero[1]}/`;
+  const m = /^CC (BY(?:-NC)?(?:-ND|-SA)?) (\d\.\d)$/.exec(code);
+  return m ? `https://creativecommons.org/licenses/${m[1]!.toLowerCase()}/${m[2]}/` : undefined;
+}
+
 interface TrackRow {
   id: number;
   title: string;
@@ -122,6 +131,7 @@ export async function loadTracks(ids: number[]): Promise<TrackDto[]> {
       genres: (genresByTrack.get(row.id) ?? []).map((g) => ({ slug: g.slug, name: g.name })),
       coverUrl: cover,
       ...(row.license !== null && { license: row.license }),
+      ...(licenseUrlFor(row.license) && { licenseUrl: licenseUrlFor(row.license) }),
       ...(row.attribution !== null && { attribution: row.attribution }),
       source: row.source,
       playCount: row.play_count,
@@ -138,6 +148,7 @@ interface AlbumRow {
   release_date: string | null;
   type: AlbumTypeDto;
   track_count: number;
+  license: string | null;
   artist_id: number;
   artist_name: string;
   artist_slug: string;
@@ -149,7 +160,10 @@ export async function loadAlbums(ids: number[]): Promise<AlbumDto[]> {
     `SELECT al.id, al.title, al.cover_key, to_char(al.release_date, 'YYYY-MM-DD') AS release_date,
             al.type, ar.id AS artist_id, ar.name AS artist_name, ar.slug AS artist_slug,
             (SELECT count(*)::int FROM tracks t WHERE t.album_id = al.id AND ${trackVisible('t')})
-              AS track_count
+              AS track_count,
+            (SELECT CASE WHEN count(DISTINCT t.license) = 1 AND count(t.license) = count(*)
+                         THEN min(t.license) END
+               FROM tracks t WHERE t.album_id = al.id AND ${trackVisible('t')}) AS license
        FROM albums al
        JOIN artists ar ON ar.id = al.artist_id
       WHERE al.id IN (:ids) AND ${albumVisible('al', 'ar')}`,
@@ -163,6 +177,8 @@ export async function loadAlbums(ids: number[]): Promise<AlbumDto[]> {
     type: row.type,
     trackCount: row.track_count,
     artist: { id: row.artist_id, name: row.artist_name, slug: row.artist_slug },
+    ...(row.license && { license: row.license }),
+    ...(licenseUrlFor(row.license) && { licenseUrl: licenseUrlFor(row.license) }),
   }));
   return inOrder(ids, dtos);
 }

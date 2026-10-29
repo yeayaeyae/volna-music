@@ -158,7 +158,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('гость', () => {
-  test('сердечко и «Добавить в плейлист» ведут гостя на /login с возвратом и не шлют запросов записи', async ({
+  test('сердечко и «Добавить в плейлист» открывают диалог входа с возвратом и не шлют запросов записи', async ({
     page,
   }) => {
     const writes: string[] = [];
@@ -175,10 +175,15 @@ test.describe('гость', () => {
     for (const kind of ['heart', 'add'] as const) {
       await page.goto(`/album/${album.id}`);
       await (kind === 'heart' ? heart(page, t.title) : addBtn(page, t.title)).click();
-      await expect(page).toHaveURL(/\/login$/);
+      await expect(
+        page.getByRole('dialog', { name: 'Войдите, чтобы сохранять музыку' }),
+      ).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/album/${album.id}$`));
+      if (kind === 'heart') await shotW4(page, 'desktop-guest-login-redirect');
     }
-    await shotW4(page, 'desktop-guest-login-redirect');
     expect(writes).toEqual([]);
+    await page.getByRole('dialog').getByRole('link', { name: 'Войти' }).click();
+    await expect(page).toHaveURL(/\/login$/);
     // после входа - возврат на альбом
     const acc = await signUpAccount(page);
     await page.getByLabel('Email', { exact: true }).fill(acc.email);

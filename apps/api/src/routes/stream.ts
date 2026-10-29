@@ -12,7 +12,7 @@ import { sendStoredObject } from '../media/send.js';
 import { BUCKETS, getStorage } from '../media/storage.js';
 import { signStreamToken, verifyStreamToken } from '../media/stream-token.js';
 import { HttpError } from '../middleware/errors.js';
-import { requireAuth } from '../middleware/auth.js';
+import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { accountBlocked } from '../services/session.service.js';
 import { findPlayableTrack } from '../services/tracks.service.js';
 import { findUserById } from '../services/user.service.js';
@@ -41,10 +41,12 @@ const streamAuth: RequestHandler = async (req, res, next) => {
   const parsedId = idParamSchema.safeParse(req.params);
   if (!claims || !parsedId.success || claims.trackId !== parsedId.data.id) throw unauthorized();
 
-  const user = await findUserById(claims.userId);
-  if (!user) throw unauthorized();
-  if (user.blockedAt) throw accountBlocked();
-  req.user = user;
+  if (claims.userId !== null) {
+    const user = await findUserById(claims.userId);
+    if (!user) throw unauthorized();
+    if (user.blockedAt) throw accountBlocked();
+    req.user = user;
+  }
   next();
 };
 
@@ -79,7 +81,7 @@ const getStreamUrl: RequestHandler = async (req, res) => {
   const track = await findPlayableTrack(trackId);
   if (!track.audioKey && !track.audioUrl) throw trackNotFound();
 
-  const { token, expiresAt } = await signStreamToken(req.user!.id, trackId);
+  const { token, expiresAt } = await signStreamToken(req.user?.id ?? null, trackId);
   const body: ApiSuccess<StreamUrlResponse> = {
     data: {
       url: `/api/tracks/${trackId}/stream?token=${token}`,
@@ -121,8 +123,14 @@ const postListen: RequestHandler = async (req, res) => {
   const trackId = parseTrackId(req);
   const input = listenBodySchema.parse(req.body ?? {});
   const track = await findPlayableTrack(trackId);
+  if (!req.user) {
+    // гость: ничего не пишем, но и не 401
+    const guest: ApiSuccess<ListenResponse> = { data: { recorded: false, counted: false } };
+    res.json(guest);
+    return;
+  }
   const result = await recordListen({
-    userId: req.user!.id,
+    userId: req.user.id,
     trackId,
     durationSec: track.durationSec,
     ...input,
@@ -132,10 +140,10 @@ const postListen: RequestHandler = async (req, res) => {
 };
 
 /** Монтируется на `/api/tracks`. */
-export function createStreamRouter(): Router {
+export function createStreamRouter(guestLimiter?: RequestHandler): Router {
   const router = Router();
-  router.get('/:id/stream-url', requireAuth, getStreamUrl);
+  router.get('/:id/stream-url', ...(guestLimiter ? [guestLimiter] : []), optionalAuth, getStreamUrl);
   router.get('/:id/stream', streamAuth, getStream);
-  router.post('/:id/listen', requireAuth, postListen);
+  router.post('/:id/listen', optionalAuth, postListen);
   return router;
 }

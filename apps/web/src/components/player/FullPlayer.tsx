@@ -1,3 +1,4 @@
+import { LicenseLine } from '../catalog/LicenseLine';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -199,6 +200,7 @@ export function FullPlayer({
         <div className="kp__kinetic" aria-hidden={showLyrics || undefined} inert={showLyrics}>
           <KineticTitle title={title} />
           <p className="kp__artist">{artist}</p>
+          {track && <LicenseLine artist={track.artist} license={track.remote?.license} />}
           {track?.album && (
             <p className="kp__meta full-player__album">
               {track.remote?.albumId ? (

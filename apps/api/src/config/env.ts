@@ -91,6 +91,10 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1).default(60_000),
   RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(10),
   RATE_LIMIT_REFRESH_MAX: z.coerce.number().int().min(1).default(30),
+  // гостевые stream-url, на IP за окно
+  RATE_LIMIT_GUEST_STREAM_MAX: z.coerce.number().int().min(1).default(120),
+  // демо-каталог: on|off; по умолчанию off в production при заданном JAMENDO_CLIENT_ID, иначе on
+  DEMO_CATALOG: emptyAsUndefined(z.enum(['on', 'off']).optional()),
   // число доверенных прокси перед API (1 - за Nginx); 0 - X-Forwarded-For игнорируется
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 });
@@ -116,6 +120,9 @@ export const env = {
     parsed.data.STORAGE_DRIVER ?? (parsed.data.NODE_ENV === 'production' ? 's3' : 'local'),
   S3_PUBLIC_ENDPOINT: parsed.data.S3_PUBLIC_ENDPOINT ?? parsed.data.S3_ENDPOINT,
   MEDIA_LOCAL_DIR: path.resolve(rootDir, parsed.data.MEDIA_LOCAL_DIR),
+  DEMO_CATALOG:
+    parsed.data.DEMO_CATALOG ??
+    (parsed.data.NODE_ENV === 'production' && parsed.data.JAMENDO_CLIENT_ID ? 'off' : 'on'),
 };
 
 if (

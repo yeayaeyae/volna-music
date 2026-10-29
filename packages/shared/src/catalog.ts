@@ -47,7 +47,11 @@ export interface TrackDto {
   genres: TrackGenreDto[];
   /** обложка альбома: `/media/covers/<cover_key>` или null */
   coverUrl: string | null;
+  /** короткий код лицензии: «CC BY-SA 3.0» */
   license?: string;
+  /** страница лицензии (creativecommons.org); только для CC-кодов */
+  licenseUrl?: string;
+  /** автор и источник: строка для показа в интерфейсе */
   attribution?: string;
   source: ContentSourceDto;
   playCount: number;
@@ -71,6 +75,9 @@ export interface AlbumDto {
   /** число видимых (опубликованных) треков */
   trackCount: number;
   artist: AlbumArtistDto;
+  /** лицензия, если она одна на все видимые треки альбома */
+  license?: string;
+  licenseUrl?: string;
 }
 
 export interface AlbumDetailDto extends AlbumDto {

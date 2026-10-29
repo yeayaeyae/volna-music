@@ -245,6 +245,19 @@ export async function seedDemoCatalog(options: DemoSeedOptions): Promise<DemoSee
   return report;
 }
 
+/**
+ * Снимает встроенный демо-каталог с публикации (DEMO_CATALOG=off): демо-артисты (external_id demo-rNN)
+ * удаляются мягко, а трек без живого главного артиста невидим везде (правила видимости каталога).
+ * Идемпотентно; Jamendo-треки и личные треки .demo-extra (demo-x-*) не затрагиваются, файлы остаются.
+ */
+export async function unpublishDemoCatalog(sequelize: Sequelize): Promise<{ artists: number }> {
+  const [, meta] = await sequelize.query(
+    `UPDATE artists SET deleted_at = now(), updated_at = now()
+      WHERE source = 'local' AND external_id ~ '^demo-r[0-9]+$' AND deleted_at IS NULL`,
+  );
+  return { artists: (meta as { rowCount?: number } | undefined)?.rowCount ?? 0 };
+}
+
 /** Удаляет демо-данные (БД и файлы). Остальной каталог не затрагивается. */
 export async function removeDemoCatalog(options: {
   sequelize: Sequelize;

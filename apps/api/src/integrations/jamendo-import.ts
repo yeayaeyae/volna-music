@@ -19,7 +19,7 @@ const MAX_COVER_BYTES = 10 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 const MAX_GENRES_PER_TRACK = 3;
 
-/** Теги Jamendo -> наши slug жанров (остальные теги становятся новыми жанрами «по ходу»). */
+/** Теги Jamendo -> наши slug жанров (прочие теги см. mapGenreTag). */
 const GENRE_ALIASES: Record<string, string> = {
   hiphop: 'hip-hop',
   'hip hop': 'hip-hop',
@@ -106,6 +106,38 @@ export function genreSlugFromTag(tag: string): string {
   return GENRE_ALIASES[normalized] ?? (slugify(normalized) || 'other');
 }
 
+/** Основные жанры каталога (seeders/*-genres.cjs): новые жанры из сырых тегов Jamendo не создаются. */
+export const MAIN_GENRES = new Set([
+  'rock', 'pop', 'hip-hop', 'electronic', 'jazz', 'classical', 'indie', 'metal',
+  'ambient', 'lounge', 'folk', 'rnb', 'soundtrack', 'reggae', 'latin',
+]);
+
+const GENRE_KEYWORDS: Array<[string, string]> = [
+  ['hip', 'hip-hop'], ['rap', 'hip-hop'], ['trap', 'hip-hop'],
+  ['metal', 'metal'], ['indie', 'indie'], ['rock', 'rock'], ['punk', 'rock'], ['grunge', 'rock'],
+  ['pop', 'pop'], ['electro', 'electronic'], ['techno', 'electronic'], ['house', 'electronic'],
+  ['trance', 'electronic'], ['dubstep', 'electronic'], ['drum', 'electronic'], ['synth', 'electronic'],
+  ['8bit', 'electronic'], ['chiptune', 'electronic'], ['edm', 'electronic'], ['dance', 'electronic'],
+  ['jazz', 'jazz'], ['blues', 'jazz'], ['swing', 'jazz'], ['funk', 'rnb'], ['soul', 'rnb'],
+  ['classic', 'classical'], ['piano', 'classical'], ['orchestr', 'classical'], ['opera', 'classical'],
+  ['ambient', 'ambient'], ['newage', 'ambient'], ['meditat', 'ambient'], ['atmospher', 'ambient'],
+  ['lounge', 'lounge'], ['chill', 'lounge'], ['downtempo', 'lounge'], ['bossa', 'lounge'],
+  ['folk', 'folk'], ['country', 'folk'], ['acoustic', 'folk'], ['world', 'folk'],
+  ['soundtrack', 'soundtrack'], ['cinemat', 'soundtrack'], ['score', 'soundtrack'],
+  ['reggae', 'reggae'], ['ska', 'reggae'], ['dub', 'reggae'], ['latin', 'latin'], ['salsa', 'latin'],
+];
+
+/** Тег Jamendo -> основной жанр каталога или null, если близкого основного жанра нет. */
+export function mapGenreTag(tag: string): string | null {
+  const slug = genreSlugFromTag(tag);
+  if (MAIN_GENRES.has(slug)) return slug;
+  const normalized = tag.trim().toLowerCase().replace(/[^a-z0-9&]+/g, '');
+  for (const [keyword, genre] of GENRE_KEYWORDS) {
+    if (normalized.includes(keyword)) return genre;
+  }
+  return null;
+}
+
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -178,7 +210,7 @@ export async function importJamendo(options: ImportOptions): Promise<ImportRepor
 
   const passes: (string | null)[] = options.popular ? [null] : (options.genres ?? []);
   for (const tag of passes) {
-    const requestedSlug = tag === null ? null : genreSlugFromTag(tag);
+    const requestedSlug = tag === null ? null : mapGenreTag(tag);
     let accepted = 0;
     let offset = 0;
 
@@ -465,10 +497,12 @@ async function writeRows(
   }
 
   // жанры: из musicinfo + запрошенный тег; не более трёх на трек
-  const slugs = [...new Set([...(ctx.requestedSlug ? [ctx.requestedSlug] : []), ...track.genres.map(genreSlugFromTag)])].slice(
-    0,
-    MAX_GENRES_PER_TRACK,
-  );
+  const mapped = [
+    ...(ctx.requestedSlug ? [ctx.requestedSlug] : []),
+    ...track.genres.map(mapGenreTag),
+  ].filter((slug): slug is string => slug !== null && MAIN_GENRES.has(slug));
+  // ни один тег не подошёл (и жанр не запрошен): ближайший основной жанр по умолчанию
+  const slugs = [...new Set(mapped.length > 0 ? mapped : ['pop'])].slice(0, MAX_GENRES_PER_TRACK);
   for (const slug of slugs) {
     const genreId = await ensureGenre(ctx, transaction, slug);
     await sequelize.query(

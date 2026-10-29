@@ -3777,3 +3777,31 @@ html[data-vt='page'] .mini-player {
 /* пословная заливка: --p (0..1) меняет скрипт у активного слова */
 
 /* десктоп: две колонки - обложка с управлением слева, текст справа */
+
+.site-footer {
+  margin-top: var(--sp-6, 2rem);
+  padding: var(--sp-3) 0 calc(var(--sp-3) + 5rem);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.site-footer a,
+.license-line a,
+.license-groups a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.license-line {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.license-groups {
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}

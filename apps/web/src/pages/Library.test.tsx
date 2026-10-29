@@ -340,7 +340,7 @@ describe('страница плейлиста', () => {
     expect(state.queue[0]?.remote?.context).toBe('playlist');
   });
 
-  it('гость видит публичный плейлист, сердечко ведёт на вход с возвратом', async () => {
+  it('гость видит публичный плейлист, сердечко открывает диалог входа', async () => {
     setGuest();
     mockFetch({
       'GET /api/health': health,
@@ -354,7 +354,9 @@ describe('страница плейлиста', () => {
     });
     renderAt('/playlist/12');
     fireEvent.click(await screen.findByRole('button', { name: 'Нравится: Трек 1' }));
-    expect(screen.getByTestId('location')).toHaveTextContent('/login {"from":"/playlist/12"}');
+    expect(
+      await screen.findByRole('dialog', { name: 'Войдите, чтобы сохранять музыку' }),
+    ).toBeInTheDocument();
   });
 
   it('чужой приватный (404): страница «не найдено»', async () => {

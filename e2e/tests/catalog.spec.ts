@@ -232,24 +232,32 @@ test.describe('страницы сущностей', () => {
 });
 
 test.describe('гость и воспроизведение каталога', () => {
-  test('гость жмёт «Слушать»: приглашение войти, после входа возврат на ту же страницу', async ({
+  test('гость жмёт «Слушать»: трек играет (stream-url 200); лайк открывает диалог входа, после входа возврат на ту же страницу', async ({
     page,
   }) => {
+    await installAudioSpy(page);
     const { album } = await findAlbum(page);
     const account = newAccount('Гость Входящий');
     await registerViaApi(page, account);
     await page.context().clearCookies();
 
-    const streamRequests: string[] = [];
-    page.on('request', (r) => {
-      if (/\/stream(-url)?(\?|$)/.test(r.url())) streamRequests.push(r.url());
+    const streamUrlStatuses: number[] = [];
+    page.on('response', (r) => {
+      if (/\/tracks\/\d+\/stream-url(\?|$)/.test(r.url())) streamUrlStatuses.push(r.status());
     });
     await page.goto(`/album/${album.id}`);
     await page.getByRole('button', { name: 'Слушать', exact: true }).click();
+    await expect.poll(async () => (await audioState(page))?.paused).toBe(false);
+    expect(streamUrlStatuses).toContain(200);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/album/${album.id}$`));
 
-    const dialog = page.getByRole('dialog', { name: 'Войдите, чтобы слушать' });
+    await page
+      .getByRole('button', { name: /^Нравится/ })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Войдите, чтобы сохранять музыку' });
     await expect(dialog).toBeVisible();
-    expect(streamRequests).toEqual([]);
     await dialog.getByRole('link', { name: 'Войти' }).click();
     await expect(page).toHaveURL(/\/login$/);
 
@@ -272,7 +280,7 @@ test.describe('гость и воспроизведение каталога', (
     });
     await page.getByRole('button', { name: /Воспроизвести: My File/ }).click();
     await expect.poll(async () => (await audioState(page))?.paused).toBe(false);
-    await expect(page.getByRole('dialog', { name: 'Войдите, чтобы слушать' })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   test('вошедший: трек каталога играет через stream-url, запрос потока с Range, время идёт', async ({

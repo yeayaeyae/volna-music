@@ -217,10 +217,11 @@ describe('POST /api/tracks/:id/listen', () => {
       expect(await listensOf(track.id)).toBe(0);
     });
 
-    it('гость - 401', async () => {
+    it('гость - 200 recorded=false, ничего не пишется', async () => {
       const track = await createTrack();
       const res = await listen(track.id, { secondsPlayed: 40, source: 'album' }, null);
-      expect(res.status).toBe(401);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({ recorded: false, counted: false });
       expect(await playCount(track.id)).toBe(0);
     });
 

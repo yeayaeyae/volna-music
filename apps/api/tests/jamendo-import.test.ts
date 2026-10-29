@@ -205,7 +205,7 @@ describe('importJamendo: основной сценарий', () => {
     expect(await count('track_artists')).toBe(6);
   });
 
-  it('жанры: запрошенный тег, алиасы Jamendo, не более трёх, новые создаются по ходу', async () => {
+  it('жанры: запрошенный тег, алиасы Jamendo, не более трёх, сырые теги не создают жанров', async () => {
     await runImport(fakeWeb({ 0: page1(), 8: page2() }));
     const rows = (await sequelize.query(
       `SELECT t.external_id AS ext, array_agg(g.slug ORDER BY g.slug) AS genres
@@ -216,13 +216,13 @@ describe('importJamendo: основной сценарий', () => {
     const byTrack = Object.fromEntries(rows.map((r) => [r.ext, r.genres]));
 
     expect(byTrack['1848357']).toEqual(['rock']);
-    expect(byTrack['1880336']).toEqual(['funk', 'hip-hop', 'rock']); // hiphop -> hip-hop, funk создан
+    expect(byTrack['1880336']).toEqual(['hip-hop', 'rnb', 'rock']); // hiphop -> hip-hop, funk -> rnb
     expect(byTrack['1930001']).toEqual(['indie', 'pop', 'rock']); // indierock -> indie; максимум 3
     expect(byTrack['2000001']).toEqual(['electronic', 'rock']);
     const funk = await sequelize.query(`SELECT name FROM genres WHERE slug = 'funk'`, {
       type: QueryTypes.SELECT,
     });
-    expect(funk).toEqual([{ name: 'Funk' }]);
+    expect(funk).toEqual([]); // сырые теги новых жанров не создают
   });
 
   it('обложки копируются в хранилище covers (синглу достаётся обложка трека)', async () => {

@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import { rateLimit, type RateLimitInfo } from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { HttpError } from './errors.js';
@@ -8,16 +8,24 @@ export interface RateLimitConfig {
   /** login + register + yandex/callback: общий счётчик на IP */
   authMax: number;
   refreshMax: number;
+  /** гостевые stream-url: на IP за окно */
+  guestStreamMax: number;
 }
 
 export const defaultRateLimitConfig = (): RateLimitConfig => ({
   windowMs: env.RATE_LIMIT_WINDOW_MS,
   authMax: env.RATE_LIMIT_AUTH_MAX,
   refreshMax: env.RATE_LIMIT_REFRESH_MAX,
+  guestStreamMax: env.RATE_LIMIT_GUEST_STREAM_MAX,
 });
 
-function limiter(limit: number, windowMs: number): RequestHandler {
+function limiter(
+  limit: number,
+  windowMs: number,
+  skip?: (req: Request) => boolean,
+): RequestHandler {
   return rateLimit({
+    ...(skip ? { skip } : {}),
     windowMs,
     limit,
     standardHeaders: false,
@@ -38,5 +46,11 @@ export function createAuthLimiters(config: RateLimitConfig) {
   return {
     authLimiter: limiter(config.authMax, config.windowMs),
     refreshLimiter: limiter(config.refreshMax, config.windowMs),
+    // авторизованных (есть Authorization) не ограничиваем
+    guestStreamLimiter: limiter(
+      config.guestStreamMax,
+      config.windowMs,
+      (req) => req.get('authorization') !== undefined,
+    ),
   };
 }

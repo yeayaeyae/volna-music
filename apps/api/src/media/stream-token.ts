@@ -8,7 +8,8 @@ const AUDIENCE = 'stream';
 const key = () => new TextEncoder().encode(env.JWT_ACCESS_SECRET);
 
 export interface StreamClaims {
-  userId: number;
+  /** null - гость (sub = "guest") */
+  userId: number | null;
   trackId: number;
 }
 
@@ -18,7 +19,7 @@ export interface StreamClaims {
  * (у того нет aud и есть role), так что один не принимается вместо другого.
  */
 export async function signStreamToken(
-  userId: number,
+  userId: number | null,
   trackId: number,
   now: Date = new Date(),
 ): Promise<{ token: string; expiresAt: Date }> {
@@ -26,7 +27,7 @@ export async function signStreamToken(
   const exp = iat + STREAM_TOKEN_TTL_SEC;
   const token = await new SignJWT({ tid: trackId })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-    .setSubject(String(userId))
+    .setSubject(userId === null ? 'guest' : String(userId))
     .setAudience(AUDIENCE)
     .setIssuedAt(iat)
     .setExpirationTime(exp)
@@ -41,9 +42,9 @@ export async function verifyStreamToken(token: string): Promise<StreamClaims | n
       algorithms: ['HS256'],
       audience: AUDIENCE,
     });
-    const userId = Number(payload.sub);
+    const userId = payload.sub === 'guest' ? null : Number(payload.sub);
     const trackId = payload.tid;
-    if (!Number.isInteger(userId) || userId <= 0) return null;
+    if (userId !== null && (!Number.isInteger(userId) || userId <= 0)) return null;
     if (typeof trackId !== 'number' || !Number.isInteger(trackId) || trackId <= 0) return null;
     return { userId, trackId };
   } catch {

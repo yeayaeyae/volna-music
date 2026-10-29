@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { likeKey } from '../../library/likes';
+import { useLoginPrompt } from '../../player/loginPrompt';
 import { fail, mockFetch, setAuthed, setGuest } from '../../test/helpers';
 import { useToastStore } from '../../toast/toastStore';
 import { LikeButton } from './LikeButton';
@@ -81,12 +82,13 @@ describe('LikeButton', () => {
     expect(button()).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('гость уходит на вход с возвратом на текущую страницу, запросов нет', () => {
+  it('гость видит диалог входа с возвратом на текущую страницу, запросов нет', () => {
     setGuest();
+    useLoginPrompt.getState().hide();
     const api = mockFetch({});
     const { button } = setup(undefined, '/album/4?x=1');
     fireEvent.click(button());
-    expect(screen.getByTestId('location')).toHaveTextContent('/login {"from":"/album/4?x=1"}');
+    expect(useLoginPrompt.getState().open).toBe(true);
     expect(api.calls).toHaveLength(0);
   });
 });

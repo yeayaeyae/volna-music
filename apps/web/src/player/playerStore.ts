@@ -1,8 +1,5 @@
 import { create } from 'zustand';
-import { ApiRequestError } from '../api/requestError';
-import { useAuthStore } from '../auth/authStore';
 import { pushToast } from '../toast/toastStore';
-import { showLoginPrompt } from './loginPrompt';
 import { getNextIndex, getPrevIndex, shuffleArray } from './queue';
 import type { PlayerTrack, RepeatMode } from './types';
 
@@ -104,11 +101,6 @@ function releaseSrc(src: { url: string; owned: boolean } | null) {
   if (src?.owned) URL.revokeObjectURL(src.url);
 }
 
-/** Гостю звук каталога недоступен: stream-url требует входа (401) или сессия только что истекла. */
-function isLoginRequired(e: unknown): boolean {
-  return e instanceof ApiRequestError && (e.status === 401 || e.code === 'UNAUTHORIZED');
-}
-
 const initialPrefs = loadPrefs();
 /** Последняя ненулевая громкость: к ней возвращаемся, когда звук включают при громкости 0. */
 let lastAudibleVolume = initialPrefs.volume > 0 ? initialPrefs.volume : DEFAULT_PREFS.volume;
@@ -146,38 +138,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     }
   };
 
-  /** Сбрасывает источник звука: индекс в очереди сменился, а играть текущему файлу уже нечем. */
-  const clearSource = () => {
-    audio.pause();
-    releaseSrc(currentSrc);
-    currentSrc = null;
-    pendingSeek = null;
-    audio.removeAttribute('src');
-    audio.load();
-  };
-
-  /** Гость нажал на трек каталога: показываем приглашение войти, очередь остаётся на этом треке. */
-  const requireLogin = (index: number, track: PlayerTrack) => {
-    loadToken++;
-    switching = false;
-    clearSource();
-    set({
-      index,
-      isLoading: false,
-      isPlaying: false,
-      currentTime: 0,
-      duration: track.durationSec ?? 0,
-    });
-    showLoginPrompt();
-  };
-
   const loadTrack = async (index: number, autoplay: boolean, resumeAt = 0) => {
     const track = get().queue[index];
     if (!track) return;
-    if (track.source === 'remote' && useAuthStore.getState().status === 'guest') {
-      requireLogin(index, track);
-      return;
-    }
     const token = ++loadToken;
     switching = true;
     set({
@@ -191,11 +154,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     let url: string;
     try {
       url = await track.getSrc();
-    } catch (e) {
+    } catch {
       if (token === loadToken) {
         switching = false;
-        if (track.source === 'remote' && isLoginRequired(e)) requireLogin(index, track);
-        else handleError();
+        handleError();
       }
       return;
     }

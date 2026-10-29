@@ -340,6 +340,7 @@ describe('GET /api/tracks/:id и формат TrackDto', () => {
         ],
         coverUrl: '/media/covers/jamendo/4.jpg',
         license: 'CC BY-SA 3.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
         attribution: 'Автор: Волна, Jamendo',
         source: 'jamendo',
         playCount: 120,

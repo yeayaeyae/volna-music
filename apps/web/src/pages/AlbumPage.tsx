@@ -13,7 +13,14 @@ import { Skeleton } from '../components/catalog/QueryState';
 import { Cover } from '../components/player/parts';
 import { countLabel, formatTotalDuration } from '../lib/format';
 import { Linkified } from '../lib/Linkified';
+import { licenseUrl } from '../lib/license';
 import { usePageTitle } from '../lib/usePageTitle';
+
+function licenseGroups(tracks: { license?: string | undefined }[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const t of tracks) if (t.license) m.set(t.license, (m.get(t.license) ?? 0) + 1);
+  return m;
+}
 
 const TYPE_LABEL: Record<AlbumTypeDto, string> = { album: 'Альбом', single: 'Сингл', ep: 'EP' };
 
@@ -44,6 +51,7 @@ export function AlbumPage() {
   const totalSec = a.tracks.reduce((sum, t) => sum + (t.durationSec ?? 0), 0);
   const year = a.releaseDate?.slice(0, 4);
   const licensed = a.tracks.filter((t) => t.license || t.attribution);
+  const groups = [...licenseGroups(a.tracks)];
   const licenses = [...new Set(a.tracks.map((t) => t.license).filter(Boolean))];
 
   return (
@@ -90,6 +98,26 @@ export function AlbumPage() {
         hideAlbum
         label="Треки альбома"
       />
+
+      {groups.length > 0 && (
+        <ul className="license-groups" aria-label="Лицензии треков">
+          {groups.map(([code, n]) => {
+            const url = licenseUrl(code);
+            return (
+              <li key={code}>
+                {url ? (
+                  <a href={url} target="_blank" rel="noopener noreferrer">
+                    {code}
+                  </a>
+                ) : (
+                  code
+                )}{' '}
+                — {countLabel(n, ['трек', 'трека', 'треков'])}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       {licensed.length > 0 && (
         <details className="license-box">

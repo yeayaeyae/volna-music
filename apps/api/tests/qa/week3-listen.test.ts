@@ -148,9 +148,9 @@ describe('порог и границы secondsPlayed', () => {
 });
 
 describe('доступ: гость, токены, чужие и непубликуемые треки', () => {
-  it('гость, мусорный, просроченный и stream-токен → 401; ничего не записано', async () => {
+  it('гость → 200 recorded=false; мусорный, просроченный и stream-токен → 401; ничего не записано', async () => {
     const t = await createTrack();
-    expect((await post(t.id, ok, null)).status).toBe(401);
+    expect((await post(t.id, ok, null)).status).toBe(200);
     expect((await post(t.id, ok, 'garbage')).status).toBe(401);
     expect(await listensOf(t.id)).toBe(0);
   });

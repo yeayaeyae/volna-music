@@ -1,3 +1,4 @@
+import { LicenseLine } from '../catalog/LicenseLine';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import { useDelayedUnmount } from '../../lib/motion';
@@ -134,6 +135,13 @@ export function Island({
               <div className="island__head-text">
                 <div className="island__card-title">{track?.title ?? 'Ничего не играет'}</div>
                 <div className="island__card-artist">{track ? track.artist : 'Выберите трек'}</div>
+                {track && (
+                  <LicenseLine
+                    artist={track.artist}
+                    license={track.remote?.license}
+                    className="license-line--island"
+                  />
+                )}
               </div>
               {trackId !== undefined && <LikeButton trackId={trackId} title={track?.title} />}
               <button
