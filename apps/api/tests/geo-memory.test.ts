@@ -33,7 +33,6 @@ const enable = (s: TestSession, extra: Record<string, unknown> = {}) =>
     .send({ enabled: true, precision: 'precise', consentVersion: GEO_CONSENT_VERSION, homeZones: [], ...extra });
 
 async function listen(s: TestSession, trackId: number, geo?: Record<string, unknown>, seconds = 40) {
-  seq++;
   return as(s)
     .post(`/api/tracks/${trackId}/listen`)
     .send({ secondsPlayed: seconds, source: 'search', ...(geo ? { geo } : {}) });
