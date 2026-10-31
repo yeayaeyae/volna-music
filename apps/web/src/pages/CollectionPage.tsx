@@ -1,7 +1,16 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { PlaylistDto, TrackDto } from '@volna/shared';
 import { Heart, Play, Plus, Shuffle } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
+import { LazyGalaxyPanel } from './GalaxyPage';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Link } from '../components/TransitionLink';
 import { RequireAuth } from '../auth/RequireAuth';
@@ -24,6 +33,7 @@ import { pushToast } from '../toast/toastStore';
 import { thumbOf } from '../lib/thumb';
 
 const TABS = [
+  { id: 'galaxy', label: 'Галактика' },
   { id: 'tracks', label: 'Треки' },
   { id: 'playlists', label: 'Плейлисты' },
   { id: 'history', label: 'История' },
@@ -131,6 +141,11 @@ function CollectionContent() {
       </div>
 
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-tab-${tab}`}>
+        {tab === 'galaxy' && (
+          <Suspense fallback={<p role="status">Загружаем…</p>}>
+            <LazyGalaxyPanel />
+          </Suspense>
+        )}
         {tab === 'tracks' && <LikedTracksTab />}
         {tab === 'playlists' && <PlaylistsTab />}
         {tab === 'history' && <HistoryTab />}

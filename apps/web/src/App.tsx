@@ -4,6 +4,7 @@ import { Layout } from './components/Layout';
 import { AlbumPage } from './pages/AlbumPage';
 import { ArtistPage } from './pages/ArtistPage';
 import { CollectionPage } from './pages/CollectionPage';
+import { GalaxyPage } from './pages/GalaxyPage';
 import { GenrePage } from './pages/GenrePage';
 import { HomePage } from './pages/HomePage';
 import { ImportPage } from './pages/ImportPage';
@@ -29,6 +30,7 @@ export function App() {
         <Route path="playlist/:id" element={<PlaylistPage />} />
         <Route path="status" element={<StatusPage />} />
         <Route path="collection" element={<CollectionPage />} />
+        <Route path="galaxy" element={<GalaxyPage />} />
         <Route path="local" element={<LocalPage />} />
         <Route path="import" element={<ImportPage />} />
         <Route path="settings" element={<SettingsPage />} />

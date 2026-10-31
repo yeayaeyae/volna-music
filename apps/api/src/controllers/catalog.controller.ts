@@ -1,4 +1,5 @@
 import type { RequestHandler, Response } from 'express';
+import { z } from 'zod';
 import {
   albumsQuerySchema,
   artistsQuerySchema,
@@ -41,7 +42,19 @@ function sendPage<T>(
   send(res, items, meta);
 }
 
+const idsQuerySchema = z.object({
+  ids: z
+    .string()
+    .regex(/^\d{1,10}(,\d{1,10}){0,49}$/, 'ids: от 1 до 50 целых id через запятую'),
+});
+
 export const listTracks: RequestHandler = async (req, res) => {
+  if (req.query.ids !== undefined) {
+    const ids = idsQuerySchema.parse(req.query).ids.split(',').map(Number);
+    const items = await tracks.listTracksByIds(ids);
+    send(res, items, { page: 1, limit: ids.length, total: items.length });
+    return;
+  }
   const { page, limit, sort, genre, artist, album } = tracksQuerySchema.parse(req.query);
   sendPage(res, await tracks.listTracks({ genre, artist, album }, sort, page, limit), page, limit);
 };

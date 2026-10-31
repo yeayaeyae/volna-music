@@ -95,3 +95,15 @@ export async function getArtistTracks(slug: string, page: number): Promise<Page<
     meta: meta ?? { page, limit: ARTIST_TRACKS_PAGE_SIZE, total: data.length },
   };
 }
+
+/** Пачка треков по id (до 50 за запрос), порядок как в запросе, невидимые пропущены. */
+export async function getTracksByIds(ids: number[]): Promise<TrackDto[]> {
+  const out: TrackDto[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const { data } = await apiRequest<TrackDto[]>(`/tracks?ids=${ids.slice(i, i + 50).join(',')}`, {
+      auth: false,
+    });
+    out.push(...data);
+  }
+  return out;
+}

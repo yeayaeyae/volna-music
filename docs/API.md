@@ -21,7 +21,7 @@
 | Uploads    | `POST /uploads` (multipart) · `GET /uploads/:id/status`                                                                                                                                  | Загрузка треков артистом             |
 | Moderation | `GET /admin/moderation` · `POST /admin/tracks/:id/approve` · `POST /admin/tracks/:id/reject` · `GET /admin/reports`                                                                      | Модерация                            |
 | Admin      | `POST /admin/import/jamendo` · `GET /admin/users` · `PATCH /admin/users/:id` · `GET /admin/stats`                                                                                        | Администрирование                    |
-| Galaxy (черновик) | `GET /me/galaxy` | Галактика коллекции |
+| Galaxy | `GET /me/galaxy` | Галактика коллекции |
 | Geo-memory (черновик) | `GET/PUT /me/geo-memory/settings` · `GET /me/geo-memory` · `GET /me/geo-memory/places/:geohash/tracks` · `POST /me/geo-memory/nearby` · `GET /me/geo-memory/export` · `DELETE /me/geo-memory` · `geo?` в `POST /tracks/:id/listen` | Гео-память |
 | Caches (черновик) | `POST /caches` · `GET /caches?bbox=` · `GET /caches/mine` · `GET /caches/by-code/:code` · `POST /caches/:id/open` · `GET /caches/:id/finds` · `DELETE /caches/:id` · `POST /caches/:id/report` · `POST /admin/caches/:id/hide\|restore` | Музыкальные тайники |
 | Health     | `GET /health`                                                                                                                                                                            | Доступность API, БД и MinIO          |
@@ -375,6 +375,8 @@
 | `page`, `limit` | см. пагинацию                                                                                                                                                             |
 
 Фильтры комбинируются через И. Ответ `200`: `{ data: TrackDto[], meta: { page, limit, total } }`.
+
+`?ids=1,2,3` — выборка по id (1…50, целые через запятую): ответ в порядке запроса, дубли схлопываются, невидимые и несуществующие пропускаются; остальные параметры и пагинация игнорируются, `meta = { page: 1, limit: <число id>, total: <найдено> }`. Неверный формат или больше 50 id — 400 `VALIDATION_ERROR`.
 
 ### GET /api/tracks/:id
 
@@ -942,50 +944,43 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
 
 ### GET /api/me/galaxy
 
-Параметры: `sources` — список из `likes`, `history`, `playlists` (по умолчанию все три); `limit` — 1…5000 (по умолчанию 5000). Неизвестное значение — 400.
+Реализовано. Данные «Музыкальной галактики» текущего пользователя (только свои). Координат нет: раскладку считает клиент по хэшам.
 
-Ответ `200`:
+Параметры: `limit` — 1…5000 (по умолчанию 5000). Некорректное значение — 400 `VALIDATION_ERROR`.
+
+Ответ `200` (пустая коллекция — те же поля с пустыми массивами):
 
 ```json
 {
   "data": {
     "stars": [
       {
-        "trackId": 7,
-        "title": "Летать",
-        "artistId": 2,
-        "artistName": "Волна",
-        "primaryGenre": "rock",
-        "listens": 27,
-        "lastListenedAt": "2026-10-27T18:00:00.000Z",
-        "liked": true,
-        "playlistIds": [12],
-        "constellationId": "rock-1",
-        "durationSec": 215,
-        "coverUrl": "/media/covers/jamendo/4.jpg"
+        "track": {
+          "id": 7, "title": "Летать", "artist": { "id": 2, "name": "Волна" },
+          "coverThumbUrl": "/media/covers/jamendo/4_thumb.jpg", "source": "jamendo"
+        },
+        "plays": 27, "lastPlayedAt": "2026-10-27T18:00:00.000Z",
+        "genre": "rock", "liked": true, "constellationId": "rock"
       }
     ],
-    "edges": [{ "a": 7, "b": 9, "weight": 4, "kind": "coListen" }],
-    "constellations": [{ "id": "rock-1", "genre": "rock", "name": "Рок · Волна", "starCount": 23 }],
-    "artists": [{ "id": 2, "name": "Волна", "slug": "volna" }],
-    "genres": [{ "slug": "rock", "name": "Рок" }],
-    "playlists": [{ "id": 12, "title": "Для бега" }]
+    "edges": [{ "a": 7, "b": 9, "weight": 4, "kind": "listen" }],
+    "constellations": [{ "id": "rock", "genre": "rock", "name": "Рок", "starCount": 23 }],
+    "artistClusters": [{ "artistId": 2, "name": "Волна", "constellationId": "rock", "starCount": 5 }],
+    "nebulae": [{ "id": 12, "title": "Для бега", "trackIds": [7, 9] }]
   },
-  "meta": { "total": 5300, "returned": 5000, "truncated": true, "generatedAt": "2026-10-28T10:00:00.000Z" }
+  "meta": { "total": 5300, "returned": 5000, "truncated": true, "generatedAt": "2026-10-31T10:00:00.000Z" }
 }
 ```
 
 Правила:
 
-- Звёзды: только видимые треки (правила каталога) из выбранных источников: лайки (`value = 1`), `listens` за 365 дней, треки своих и сохранённых плейлистов. При `total > limit` — отбор по `listens` убыв., `lastListenedAt` убыв., `liked`.
-- `listens` — число записей `listens` пользователя на трек (все, не только засчитанные); `lastListenedAt` — `null`, если не слушал.
-- `edges`: пары соседних прослушиваний с интервалом ≤ 30 мин за 365 дней; `weight ≥ 2`; ≤ 3 ребра на звезду, ≤ 10 000 всего; `a < b`, дублей нет.
-- `constellations`: компоненты связности внутри `primaryGenre`; ≤ 60; остаток — созвездие «Остальные» жанра; порядок и `id` детерминированы (жанр + порядковый номер по убыванию размера, затем по минимальному `trackId`).
-- **Координат нет**: раскладку считает клиент по хэшам (FEATURE_SOUNDTRACK §3.2).
-- `Cache-Control: private, max-age=60`, `ETag`; `If-None-Match` → `304`. Сжатие gzip/br обязательно (≤ 400 КБ на 5000 звёзд).
-- Для запуска треков пачкой клиенту нужны `TrackDto`: используется `GET /api/tracks?ids=1,2,3` (расширение каталога: до 50 id, порядок как в запросе, невидимые пропускаются; `ids` исключает остальные фильтры и пагинацию).
+- Звёзды — уникальные видимые треки из лайков (`value = 1`), `listens` за 365 дней и треков собственных плейлистов. `track` — минимальный вид (`id`, `title`, `artist` = главный артист, `coverThumbUrl`, `source`, `isPreview` только у `deezer`); полные `TrackDto` — через `GET /api/tracks?ids=`. `plays` — число прослушиваний трека пользователем, `lastPlayedAt` — `null`, если не слушал, `genre` — slug первого жанра или `null`.
+- При `total > limit` — отбор по `plays` убыв., `lastPlayedAt` убыв., `liked`, `id`.
+- `edges` (`a < b`, дублей нет, ≤ 3 ребра на звезду, только между возвращёнными звёздами). Приоритет: `listen` (подряд прослушанные разные треки с интервалом ≤ 30 мин за 365 дней, `weight` = число пар), затем `artist` (общий главный артист), затем `playlist` (общий плейлист); для `artist`/`playlist` звёзды группы соединяются цепочкой, `weight = 1`.
+- `constellations` — по жанру (`id` = slug жанра, `other` для треков без жанра), порядок: `starCount` убыв., затем `id`. `artistClusters` — артисты с ≥ 2 звёзд внутри созвездия. `nebulae` — собственные плейлисты (с хотя бы одной звездой), `trackIds` — только возвращённые звёзды.
+- `Cache-Control: private, max-age=60`, `ETag` (хэш тела), `Vary: Accept-Encoding`; `If-None-Match` → `304`. Ответ сжимается gzip при `Accept-Encoding: gzip`; цель — ≤ 400 КБ на 5000 звёзд.
 
-Ошибки: 400 `VALIDATION_ERROR`, 401, 403 `ACCOUNT_BLOCKED`.
+Ошибки: 400 `VALIDATION_ERROR`, 401.
 
 ## Гео-память
 

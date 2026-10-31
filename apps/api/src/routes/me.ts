@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getGalaxy } from '../controllers/galaxy.controller.js';
 import * as library from '../controllers/library.controller.js';
 import * as settings from '../controllers/settings.controller.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -21,3 +22,4 @@ for (const kind of library.likeKinds) {
 meRouter.get('/collection', library.getCollection);
 meRouter.get('/playlists', library.listMyPlaylists);
 meRouter.get('/history', library.getHistory);
+meRouter.get('/galaxy', getGalaxy);

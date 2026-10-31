@@ -484,24 +484,26 @@ test.describe('/collection', () => {
     await signUp(page);
     await page.goto('/collection');
     const tabs = page.getByRole('tab');
-    await expect(tabs).toHaveCount(3);
-    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
-    await expect(tabs.nth(1)).toHaveAttribute('tabindex', '-1');
-    await tabs.nth(0).focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(tabs.nth(1)).toBeFocused();
+    // порядок: Галактика, Треки (по умолчанию), Плейлисты, История
+    await expect(tabs).toHaveCount(4);
     await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
-    await expect(page).toHaveURL(/tab=playlists/);
-    await page.keyboard.press('End');
+    await expect(tabs.nth(0)).toHaveAttribute('tabindex', '-1');
+    await tabs.nth(1).focus();
+    await page.keyboard.press('ArrowRight');
     await expect(tabs.nth(2)).toBeFocused();
     await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/tab=playlists/);
+    await page.keyboard.press('End');
+    await expect(tabs.nth(3)).toBeFocused();
+    await expect(tabs.nth(3)).toHaveAttribute('aria-selected', 'true');
     await expect(page).toHaveURL(/tab=history/);
     await page.keyboard.press('ArrowRight');
     await expect(tabs.nth(0)).toBeFocused();
     await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/tab=galaxy/);
     await page.keyboard.press('ArrowLeft');
-    await expect(tabs.nth(2)).toBeFocused();
-    await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(tabs.nth(3)).toBeFocused();
+    await expect(tabs.nth(3)).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Home');
     await expect(tabs.nth(0)).toBeFocused();
     await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
@@ -514,42 +516,46 @@ test.describe('/collection', () => {
       await page.goto(`/collection?${q}`);
       await expect(page.getByRole('tab', { selected: true })).toHaveCount(1);
     }
-  });
-
-  test('DEFECT-W4F-02: быстрые стрелки (6 нажатий подряд без пауз): выбранная вкладка совпадает с сфокусированной', async ({
-    page,
-  }) => {
-    await signUp(page);
-    await page.goto('/collection');
-    const tabs = page.getByRole('tab');
-    await expect(tabs).toHaveCount(3);
-    await tabs.nth(0).focus();
-    // 5 серий: по одной серии дефект проявляется примерно в 3 из 4 запусков
-    for (let round = 0; round < 5; round++) {
-      for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
-      await page.waitForTimeout(400);
-      // 6 шагов по кругу из 3 вкладок = исходная вкладка
-      await expect(tabs.nth(0), `серия ${round}`).toHaveAttribute('aria-selected', 'true', {
-        timeout: 1000,
-      });
-      await expect(tabs.nth(0), `серия ${round}`).toBeFocused({ timeout: 1000 });
+    for (const q of ['tab=bogus', 'tab=', 'tab=HISTORY']) {
+      await page.goto(`/collection?${q}`);
+      await expect(page.getByRole('tab', { selected: true })).toContainText('Треки');
     }
   });
 
-  test('стрелки в темпе автоповтора клавиши (6 нажатий через 40 мс): состояние согласовано', async ({
+  test('DEFECT-W4F-02: быстрые стрелки (8 нажатий подряд без пауз): выбранная вкладка совпадает с сфокусированной', async ({
     page,
   }) => {
     await signUp(page);
     await page.goto('/collection');
     const tabs = page.getByRole('tab');
-    await expect(tabs).toHaveCount(3);
-    await tabs.nth(0).focus();
-    for (let i = 0; i < 6; i++) {
+    await expect(tabs).toHaveCount(4);
+    await tabs.nth(1).focus();
+    // 5 серий: по одной серии дефект проявляется примерно в 3 из 4 запусков
+    for (let round = 0; round < 5; round++) {
+      for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(400);
+      // 8 шагов по кругу из 4 вкладок = исходная вкладка
+      await expect(tabs.nth(1), `серия ${round}`).toHaveAttribute('aria-selected', 'true', {
+        timeout: 1000,
+      });
+      await expect(tabs.nth(1), `серия ${round}`).toBeFocused({ timeout: 1000 });
+    }
+  });
+
+  test('стрелки в темпе автоповтора клавиши (8 нажатий через 40 мс): состояние согласовано', async ({
+    page,
+  }) => {
+    await signUp(page);
+    await page.goto('/collection');
+    const tabs = page.getByRole('tab');
+    await expect(tabs).toHaveCount(4);
+    await tabs.nth(1).focus();
+    for (let i = 0; i < 8; i++) {
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(40);
     }
-    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
-    await expect(tabs.nth(0)).toBeFocused();
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(tabs.nth(1)).toBeFocused();
   });
 
   test('пустые состояния: три вкладки с понятным текстом и действием', async ({ page }) => {
@@ -576,7 +582,7 @@ test.describe('/collection', () => {
     );
     await page.goto('/collection');
     await expect(page.getByRole('button', { name: /Повторить/ })).toBeVisible();
-    await expect(page.getByRole('tab')).toHaveCount(3);
+    await expect(page.getByRole('tab')).toHaveCount(4);
   });
 
   test('«Загрузить ещё»: 25 лайков, страницы по 20, дубли не появляются', async ({ page }) => {

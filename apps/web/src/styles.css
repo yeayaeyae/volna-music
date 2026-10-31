@@ -4268,3 +4268,33 @@ a.icon-btn {
 .import-done h2 {
   margin: 0 0 var(--sp-1);
 }
+
+/* ---------- Галактика ---------- */
+.galaxy__bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.galaxy__search { position: relative; flex: 1 1 200px; display: flex; align-items: center; gap: 6px; }
+.galaxy__search input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--accent-soft); background: var(--surface-2); color: var(--text); }
+.galaxy__results { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--surface-solid); border-radius: 8px; box-shadow: 0 8px 24px #0008; }
+.galaxy__results button { width: 100%; text-align: left; padding: 8px; background: none; border: 0; color: var(--text); border-radius: 6px; }
+.galaxy__results button:hover, .galaxy__results button:focus-visible { background: var(--accent-soft); }
+.galaxy__stage { position: relative; height: min(70vh, 640px); min-height: 320px; border-radius: 12px; overflow: hidden; background: #05060f; touch-action: none; }
+.galaxy__stage:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.galaxy__canvas { width: 100%; height: 100%; display: block; }
+.galaxy__card { position: absolute; left: 8px; right: 8px; bottom: 8px; display: grid; grid-template-columns: 64px 1fr; gap: 8px 12px; padding: 12px; background: var(--surface-solid); border-radius: 12px; box-shadow: 0 8px 24px #000a; }
+@media (min-width: 640px) { .galaxy__card { left: auto; width: 360px; right: 12px; bottom: 12px; } }
+.galaxy__close { position: absolute; top: 4px; right: 4px; }
+.galaxy__cover { width: 64px; height: 64px; }
+.galaxy__meta { display: flex; flex-direction: column; min-width: 0; padding-right: 24px; }
+.galaxy__actions { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+.galaxy__desc { font-size: 0.85rem; }
+.galaxy-list { display: grid; gap: 16px; }
+@media (min-width: 720px) { .galaxy-list { grid-template-columns: 260px 1fr; } }
+.galaxy-list ul, .galaxy-list ol { list-style: none; margin: 0; padding: 0; }
+.galaxy-list__item, .galaxy-list__track { width: 100%; text-align: left; padding: 10px; background: none; border: 0; color: var(--text); border-radius: 8px; }
+.galaxy-list__item[aria-current='true'] { background: var(--accent-soft); }
+.galaxy-list__item:hover, .galaxy-list__track:hover { background: var(--surface-2); }
+.galaxy-empty { position: relative; min-height: 320px; display: grid; place-content: center; text-align: center; border-radius: 12px; overflow: hidden; background: radial-gradient(ellipse at 50% 120%, #1c1540, #05060f 70%); color: #eef; padding: 24px; }
+.galaxy-empty__sky { position: absolute; inset: 0; }
+.galaxy-empty__dot { position: absolute; border-radius: 50%; background: #fff; opacity: 0.5; animation: galaxy-twinkle 3s ease-in-out infinite; }
+.galaxy-empty > h2, .galaxy-empty > p { position: relative; }
+@keyframes galaxy-twinkle { 50% { opacity: 0.1; } }
+@media (prefers-reduced-motion: reduce) { .galaxy-empty__dot { animation: none; } }

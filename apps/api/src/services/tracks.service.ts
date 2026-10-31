@@ -83,6 +83,16 @@ export async function listTracks(
   return { items: await loadTracks(ids), total };
 }
 
+/** Треки по списку id: порядок как в запросе, невидимые и несуществующие пропускаются. */
+export async function listTracksByIds(ids: number[]): Promise<TrackDto[]> {
+  const visible = new Set(
+    await selectIds(`SELECT t.id FROM tracks t WHERE t.id IN (:ids) AND ${trackVisible('t')}`, {
+      ids,
+    }),
+  );
+  return loadTracks([...new Set(ids)].filter((id) => visible.has(id)));
+}
+
 export interface PlayableTrack {
   id: number;
   audioKey: string | null;

@@ -1,6 +1,7 @@
 export * from './api.js';
 export * from './auth.js';
 export * from './catalog.js';
+export * from './galaxy.js';
 export * from './genres.js';
 export * from './health.js';
 export * from './import.js';
