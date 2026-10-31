@@ -1,5 +1,6 @@
 import type { TrackDto, TrackSort } from '@volna/shared';
 import { getTracksPage, type Page } from '../catalog/api';
+import { withoutPreviews } from '../catalog/preview';
 
 /**
  * Источник треков для «Моей волны». Интерфейс намеренно узкий: в неделю 7 его заменит
@@ -68,13 +69,13 @@ export function createCatalogWaveSource(
           done.popular = false;
           done.new = false;
         }
-        for (const t of await fetchRound()) {
+        for (const t of withoutPreviews(await fetchRound())) {
           if (seen.has(t.id)) continue;
           seen.add(t.id);
           out.push(t);
         }
       }
-      return shuffled(out, random);
+      return shuffled(out, random); // превью (30 с) отфильтрованы выше
     },
   };
 }

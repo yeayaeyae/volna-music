@@ -87,6 +87,9 @@ export interface PlayableTrack {
   id: number;
   audioKey: string | null;
   audioUrl: string | null;
+  source: string;
+  /** id во внешнем источнике (у deezer - id трека для свежего превью) */
+  externalId: string | null;
   durationSec: number | null;
 }
 
@@ -99,9 +102,11 @@ export async function findPlayableTrack(id: number): Promise<PlayableTrack> {
     id: number;
     audio_key: string | null;
     audio_url: string | null;
+    source: string;
+    external_id: string | null;
     duration_sec: number | null;
   }>(
-    `SELECT t.id, t.audio_key, t.audio_url, t.duration_sec
+    `SELECT t.id, t.audio_key, t.audio_url, t.source, t.external_id, t.duration_sec
        FROM tracks t WHERE t.id = :id AND ${trackVisible('t')}`,
     { id },
   );
@@ -111,6 +116,8 @@ export async function findPlayableTrack(id: number): Promise<PlayableTrack> {
     id: row.id,
     audioKey: row.audio_key,
     audioUrl: row.audio_url,
+    source: row.source,
+    externalId: row.external_id,
     durationSec: row.duration_sec,
   };
 }

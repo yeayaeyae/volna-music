@@ -1,5 +1,6 @@
 import type { SearchResultDto, SearchType } from '@volna/shared';
 import { transliterateCyrillic } from '../lib/translit.js';
+import { deezerLiveSearch, isDeezerLiveEnabled } from './deezer-live.service.js';
 import { audiusLiveSearch, isAudiusLiveEnabled } from './audius-live.service.js';
 import { isLiveEnabled, liveSearch, type LiveOutcome } from './jamendo-live.service.js';
 import { loadAlbums, loadArtists, loadTracks } from './catalog-mapper.js';
@@ -124,11 +125,13 @@ export async function searchWithLive(params: SearchParams): Promise<{
   result: SearchResultDto;
   jamendo?: LiveOutcome;
   audius?: LiveOutcome;
+  deezer?: LiveOutcome;
 }> {
   const first = await search(params);
   const jOn = isLiveEnabled();
   const aOn = isAudiusLiveEnabled();
-  if (!jOn && !aOn) return { result: first };
+  const dOn = isDeezerLiveEnabled();
+  if (!jOn && !aOn && !dOn) return { result: first };
   const idle: LiveOutcome = { queried: false, imported: 0 };
   const needed = Math.min(LIVE_TRACKS_THRESHOLD, params.limit);
   if (!params.types.includes('track') || (first.tracks?.length ?? 0) >= needed) {
@@ -136,16 +139,19 @@ export async function searchWithLive(params: SearchParams): Promise<{
       result: first,
       ...(jOn && { jamendo: idle }),
       ...(aOn && { audius: idle }),
+      ...(dOn && { deezer: idle }),
     };
   }
-  const [jamendo, audius] = await Promise.all([
+  const [jamendo, audius, deezer] = await Promise.all([
     jOn ? liveSearch(params.q) : Promise.resolve(undefined),
     aOn ? audiusLiveSearch(params.q) : Promise.resolve(undefined),
+    dOn ? deezerLiveSearch(params.q) : Promise.resolve(undefined),
   ]);
-  const imported = (jamendo?.imported ?? 0) + (audius?.imported ?? 0);
+  const imported = (jamendo?.imported ?? 0) + (audius?.imported ?? 0) + (deezer?.imported ?? 0);
   return {
     result: imported > 0 ? await search(params) : first,
     ...(jamendo && { jamendo }),
     ...(audius && { audius }),
+    ...(deezer && { deezer }),
   };
 }

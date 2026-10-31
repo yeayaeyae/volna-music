@@ -102,6 +102,10 @@ const envSchema = z.object({
   AUDIUS_IMPORT: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
   AUDIUS_LIVE: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
   AUDIUS_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(200),
+  // Deezer (превью 30 с): автоимпорт чартов на старте и живая догрузка; по умолчанию включены в production
+  DEEZER_IMPORT: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  DEEZER_LIVE: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  DEEZER_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(150),
   // потолок jamendo-треков в каталоге: выше живая догрузка и автоимпорт ничего не импортируют
   JAMENDO_MAX_TRACKS: z.coerce.number().int().min(0).default(6000),
   // лимит import/parse|link|match: запросов на пользователя за окно
@@ -143,6 +147,8 @@ export const env = {
   MEDIA_LOCAL_DIR: path.resolve(rootDir, parsed.data.MEDIA_LOCAL_DIR),
   AUDIUS_IMPORT: boolFlag(parsed.data.AUDIUS_IMPORT, parsed.data.NODE_ENV === 'production'),
   AUDIUS_LIVE: boolFlag(parsed.data.AUDIUS_LIVE, parsed.data.NODE_ENV === 'production'),
+  DEEZER_IMPORT: boolFlag(parsed.data.DEEZER_IMPORT, parsed.data.NODE_ENV === 'production'),
+  DEEZER_LIVE: boolFlag(parsed.data.DEEZER_LIVE, parsed.data.NODE_ENV === 'production'),
   DEMO_CATALOG:
     parsed.data.DEMO_CATALOG ??
     (parsed.data.NODE_ENV === 'production' && parsed.data.JAMENDO_CLIENT_ID ? 'off' : 'on'),

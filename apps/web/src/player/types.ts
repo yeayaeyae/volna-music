@@ -21,6 +21,9 @@ export interface RemoteTrackInfo {
   /** Источник (jamendo, audius...) и ссылка на трек у источника. */
   source?: string;
   sourceUrl?: string;
+  /** Превью (Deezer, 30 с): короткий отрывок, полную версию слушают у внешних сервисов. */
+  isPreview?: boolean;
+  listenLinks?: { yandex?: string; vk?: string; spotify?: string };
 }
 
 /**

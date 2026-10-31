@@ -290,7 +290,7 @@ export interface ImportMatchResult {
   /** оценка лучшего кандидата 0…1 */
   score: number;
   /** `jamendo-new`: трек найден в Jamendo и импортирован в этом запросе */
-  source?: 'jamendo-new' | 'audius-new';
+  source?: 'jamendo-new' | 'audius-new' | 'deezer-new';
 }
 
 export interface ImportMatchMeta {

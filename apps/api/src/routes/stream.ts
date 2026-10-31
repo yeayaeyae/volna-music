@@ -14,6 +14,7 @@ import { signStreamToken, verifyStreamToken } from '../media/stream-token.js';
 import { HttpError } from '../middleware/errors.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { accountBlocked } from '../services/session.service.js';
+import { getDeezerPreviewUrl } from '../services/deezer-live.service.js';
 import { findPlayableTrack } from '../services/tracks.service.js';
 import { findUserById } from '../services/user.service.js';
 
@@ -107,6 +108,14 @@ const getStream: RequestHandler = async (req, res) => {
       cacheControl: AUDIO_CACHE_CONTROL,
       headers: { 'Cross-Origin-Resource-Policy': 'cross-origin' },
     });
+    return;
+  }
+
+  // Deezer: превью подписано и протухает - берём свежее при каждом стриме (кэш 10 минут)
+  if (track.source === 'deezer') {
+    const preview = track.externalId ? await getDeezerPreviewUrl(track.externalId) : null;
+    if (!preview) throw trackNotFound();
+    redirect(res, preview);
     return;
   }
 

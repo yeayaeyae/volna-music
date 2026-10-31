@@ -7,7 +7,7 @@ import {
 } from 'sequelize';
 import { sequelize } from '../db/sequelize.js';
 
-export type ContentSource = 'local' | 'jamendo' | 'audius';
+export type ContentSource = 'local' | 'jamendo' | 'audius' | 'deezer';
 
 export class Artist extends Model<InferAttributes<Artist>, InferCreationAttributes<Artist>> {
   declare id: CreationOptional<number>;

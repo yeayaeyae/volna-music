@@ -80,7 +80,11 @@ function useRangeTip(format: (fraction: number) => string) {
 function RangeTip({ tip }: { tip: { x: number; text: string } | null }) {
   if (!tip) return null;
   return (
-    <span className="range-tip" style={{ left: `clamp(1.5rem, ${tip.x}%, calc(100% - 1.5rem))` }} aria-hidden="true">
+    <span
+      className="range-tip"
+      style={{ left: `clamp(1.5rem, ${tip.x}%, calc(100% - 1.5rem))` }}
+      aria-hidden="true"
+    >
       {tip.text}
     </span>
   );

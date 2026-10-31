@@ -67,7 +67,7 @@ erDiagram
 ## Ограничения (CHECK)
 
 - `users`: email и username в нижнем регистре; должен быть способ входа — (email + password_hash) или yandex_id.
-- `source` у artists, albums и tracks: `local` · `jamendo` · `audius` (CHECK расширен миграцией 20261031000001). У `audius` аудио - `audio_url` = `https://api.audius.co/v1/tracks/<id>/stream?app_name=volna` (стрим отдаёт 302), `external_id` - id Audius (хэш-строка); у синглов Audius `albums.external_id` = id трека.
+- `source` у artists, albums и tracks: `local` · `jamendo` · `audius` · `deezer` (CHECK расширен миграциями 20261031000001 и 20261101000001). У `deezer` `audio_url` = `https://api.deezer.com/track/<id>` (не превью: оно протухает и берётся на лету при стриме), `external_id` - id Deezer. У `audius` аудио - `audio_url` = `https://api.audius.co/v1/tracks/<id>/stream?app_name=volna` (стрим отдаёт 302), `external_id` - id Audius (хэш-строка); у синглов Audius `albums.external_id` = id трека.
 - `tracks`: `status = 'published'` требует `audio_key` (файл в хранилище) или `audio_url` (внешний источник, импорт Jamendo без копирования); `play_count >= 0`; `(source, external_id)` уникальны (идемпотентный импорт Jamendo). Так же для artists и albums.
 - `likes.value IN (1, -1)`; `playlist_tracks.position >= 0`; `comments.timestamp_sec >= 0`.
 - `reports`: уникальный частичный индекс — один открытый репорт на (reporter, target).

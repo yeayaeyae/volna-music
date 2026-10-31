@@ -211,8 +211,8 @@ export function SourceStep({
                 aria-describedby={`${base}-text-hint`}
               />
               <p id={`${base}-text-hint`} className="form-field__hint">
-                По одному треку на строку в формате «Артист — Трек». Номера и длительность в строке не
-                мешают.
+                По одному треку на строку в формате «Артист — Трек». Номера и длительность в строке
+                не мешают.
               </p>
             </div>
             <button type="submit" className="btn btn--primary" disabled={busy}>

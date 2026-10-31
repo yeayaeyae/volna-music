@@ -7,6 +7,7 @@ import type {
   GenreDto,
   TrackArtistRoleDto,
   TrackDto,
+  TrackListenLinks,
 } from '@volna/shared';
 import { coverThumbUrl, coverUrl, streamUrl } from '../lib/urls.js';
 import { albumVisible, artistVisible, select, trackVisible } from './catalog-sql.js';
@@ -16,6 +17,16 @@ import { albumVisible, artistVisible, select, trackVisible } from './catalog-sql
  * (треки + альбом, артисты, жанры; альбомы; артисты). Порядок результата = порядок `ids`,
  * id, которых уже нет или которые стали невидимыми, пропускаются.
  */
+
+/** Поисковые ссылки на полное прослушивание «артист трек». */
+export function listenLinksFor(artist: string, title: string): TrackListenLinks {
+  const q = encodeURIComponent(`${artist} ${title}`.trim());
+  return {
+    yandex: `https://music.yandex.ru/search?text=${q}`,
+    vk: `https://vk.com/audio?q=${q}`,
+    spotify: `https://open.spotify.com/search/${q}`,
+  };
+}
 
 /** Код «CC BY-NC-SA 3.0» / «CC0 1.0» -> страница лицензии; иное (демо) -> undefined. */
 export function licenseUrlFor(code: string | null): string | undefined {
@@ -159,6 +170,14 @@ export async function loadTracks(ids: number[]): Promise<TrackDto[]> {
       ...(row.attribution !== null && { attribution: row.attribution }),
       source: row.source,
       ...(row.source_url !== null && { sourceUrl: row.source_url }),
+      ...(row.source === 'deezer' && {
+        isPreview: true,
+        previewSeconds: 30,
+        listenLinks: listenLinksFor(
+          (artistsByTrack.get(row.id) ?? []).find((a) => a.role === 'main')?.name ?? '',
+          row.title,
+        ),
+      }),
       playCount: row.play_count,
       streamUrl: streamUrl(row.id),
     };

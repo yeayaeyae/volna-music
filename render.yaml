@@ -59,6 +59,10 @@ services:
         value: '1'
       - key: AUDIUS_LIVE
         value: '1'
+      - key: DEEZER_IMPORT
+        value: '1'
+      - key: DEEZER_LIVE
+        value: '1'
       # --- первый администратор (по желанию; пустые - сид пропускается) ---
       - key: ADMIN_EMAIL
         sync: false

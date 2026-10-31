@@ -95,12 +95,12 @@ export const listGenreTracks: RequestHandler = async (req, res) => {
 
 export const searchCatalog: RequestHandler = async (req, res) => {
   const { q, type, limit } = searchQuerySchema.parse(req.query);
-  const { result, jamendo, audius } = await search.searchWithLive({
+  const { result, jamendo, audius, deezer } = await search.searchWithLive({
     q,
     types: type ?? [...SEARCH_TYPES],
     limit,
   });
-  const meta: SearchMeta = { q, limit, ...(jamendo && { jamendo }), ...(audius && { audius }) };
+  const meta: SearchMeta = { q, limit, ...(jamendo && { jamendo }), ...(audius && { audius }), ...(deezer && { deezer }) };
   send(res, result, meta);
 };
 

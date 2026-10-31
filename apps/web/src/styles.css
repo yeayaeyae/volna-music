@@ -4221,6 +4221,40 @@ a.icon-btn {
   border: none;
 }
 
+.badge--preview {
+  margin-left: var(--sp-2);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.listen-full {
+  position: relative;
+}
+
+.listen-full__menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 5;
+  min-width: 11rem;
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-2);
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface, #1c1c22);
+  color: var(--text);
+}
+
+.listen-full__menu a {
+  display: block;
+  padding: var(--sp-2);
+  min-height: 44px;
+  line-height: 28px;
+  color: inherit;
+}
+
 .badge--new {
   margin-left: var(--sp-2);
   border-color: var(--accent);

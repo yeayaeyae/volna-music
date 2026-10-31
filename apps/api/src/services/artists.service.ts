@@ -9,6 +9,7 @@ import { Artist, Follow } from '../models/index.js';
 import { selectAlbumIds } from './albums.service.js';
 import { loadAlbums, loadArtists, loadTracks } from './catalog-mapper.js';
 import { artistVisible, offsetOf, select, selectIds, selectTotal, trackVisible } from './catalog-sql.js';
+import { deezerLiveArtistTracks } from './deezer-live.service.js';
 import { audiusLiveArtistTracks } from './audius-live.service.js';
 import { liveArtistTracks } from './jamendo-live.service.js';
 import { selectTrackIds } from './tracks.service.js';
@@ -51,11 +52,12 @@ async function topUpFromJamendo(artistId: number): Promise<void> {
     `SELECT ar.external_id, ar.source,
             (SELECT count(*)::int FROM track_artists ta JOIN tracks t ON t.id = ta.track_id
               WHERE ta.artist_id = ar.id AND ${trackVisible('t')}) AS n
-       FROM artists ar WHERE ar.id = :id AND ar.source IN ('jamendo', 'audius')`,
+       FROM artists ar WHERE ar.id = :id AND ar.source IN ('jamendo', 'audius', 'deezer')`,
     { id: artistId },
   );
   if (!row?.external_id || row.n >= ARTIST_LIVE_THRESHOLD) return;
   if (row.source === 'audius') await audiusLiveArtistTracks(row.external_id);
+  else if (row.source === 'deezer') await deezerLiveArtistTracks(row.external_id);
   else await liveArtistTracks(row.external_id);
 }
 

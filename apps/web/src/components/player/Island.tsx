@@ -1,4 +1,5 @@
 import { LicenseLine } from '../catalog/LicenseLine';
+import { ListenFullMenu, PreviewBadge } from '../catalog/PreviewBadge';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import { useDelayedUnmount } from '../../lib/motion';
@@ -142,7 +143,10 @@ export function Island({
               <Disc track={track} className="disc--lg" />
               <div className="island__head-text">
                 <div className="island__card-title">{track?.title ?? 'Ничего не играет'}</div>
-                <div className="island__card-artist">{track ? track.artist : 'Выберите трек'}</div>
+                <div className="island__card-artist">
+                  {track ? track.artist : 'Выберите трек'}
+                  {track?.remote?.isPreview && <PreviewBadge />}
+                </div>
                 {track && (
                   <LicenseLine
                     artist={track.artist}
@@ -184,6 +188,8 @@ export function Island({
             <div className="island__volume">
               <VolumeControl />
             </div>
+
+            {track?.remote?.isPreview && <ListenFullMenu links={track.remote.listenLinks} />}
 
             <div className="island__pair">
               <LyricsToggle

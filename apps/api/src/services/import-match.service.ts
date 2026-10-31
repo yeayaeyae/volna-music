@@ -9,6 +9,14 @@ import {
 } from '../integrations/audius.js';
 import { genreFor, importAudiusRecords } from '../integrations/audius-import.js';
 import { audiusFindCandidates } from './audius-live.service.js';
+import {
+  DeezerClient,
+  DeezerError,
+  isDeezerImportable,
+  parseDeezerTrack,
+} from '../integrations/deezer.js';
+import { importDeezerRecords } from '../integrations/deezer-import.js';
+import { deezerFindCandidates } from './deezer-live.service.js';
 import { isHttpUrl } from '../integrations/jamendo-files.js';
 import { importJamendoRecords } from '../integrations/jamendo-import.js';
 import {
@@ -50,6 +58,8 @@ export interface MatchDeps {
   jamendoClient?: JamendoClient;
   /** подмена клиента Audius (тесты) */
   audiusClient?: AudiusClient;
+  /** подмена клиента Deezer (тесты) */
+  deezerClient?: DeezerClient;
   /** подмена fetch для скачивания обложек при импорте (тесты) */
   fetch?: typeof fetch;
 }
@@ -74,7 +84,7 @@ interface Outcome {
   trackId?: number;
   candidateIds: number[];
   score: number;
-  source?: 'jamendo-new' | 'audius-new';
+  source?: 'jamendo-new' | 'audius-new' | 'deezer-new';
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -336,6 +346,61 @@ async function lookupAudius(
   }
 }
 
+function deezerClient(): DeezerClient | null {
+  if (deps.deezerClient) return deps.deezerClient;
+  if (!env.DEEZER_LIVE) return null;
+  return new DeezerClient({ minIntervalMs: env.DEEZER_MIN_INTERVAL_MS });
+}
+
+/** Поиск оставшихся `missing` в Deezer (превью 30 с) и точечный импорт (до 50 запросов). */
+async function lookupDeezer(
+  client: DeezerClient,
+  items: ImportItem[],
+  outcomes: Outcome[],
+): Promise<void> {
+  const done = new Map<string, Outcome | null>();
+  const startRequests = client.requests;
+  for (let index = 0; index < items.length; index++) {
+    if (outcomes[index]!.status !== 'missing') continue;
+    const item = items[index]!;
+    const key = itemKey(item);
+    if (done.has(key)) {
+      const earlier = done.get(key);
+      if (earlier) outcomes[index] = { ...earlier };
+      continue;
+    }
+    if (client.requests - startRequests >= AUDIUS_LOOKUP_MAX) break;
+    let found: Outcome | null = null;
+    try {
+      const query = `${primaryArtistName(item.artist)} ${cleanTitleForSearch(item.title)}`.trim();
+      let best: { raw: unknown; s: CandidateScore } | null = null;
+      for (const c of await deezerFindCandidates(client, query, MAX_CANDIDATES)) {
+        const track = parseDeezerTrack(c.raw);
+        if (!track || !isDeezerImportable(track)) continue;
+        const s = scoreCandidate(item, { title: track.title, artists: [track.artistName] });
+        if (classifyScore(s) !== 'matched') continue;
+        if (!best || s.score > best.s.score) best = { raw: c.raw, s };
+      }
+      if (best) {
+        const [saved] = await importDeezerRecords([best.raw], { sequelize });
+        if (saved) {
+          found = {
+            status: 'matched',
+            trackId: saved.trackId,
+            candidateIds: [],
+            score: round2(best.s.score),
+            source: 'deezer-new',
+          };
+        }
+      }
+    } catch (error) {
+      if (error instanceof DeezerError && error.kind === 'rate_limited') break;
+    }
+    done.set(key, found);
+    if (found) outcomes[index] = found;
+  }
+}
+
 export async function matchItems(
   items: ImportItem[],
   options: { lookupJamendo: boolean; lookupExternal?: boolean },
@@ -349,6 +414,9 @@ export async function matchItems(
   const audius = options.lookupExternal ? audiusClient() : null;
   const audiusStart = audius?.requests ?? 0;
   if (audius) await lookupAudius(audius, items, outcomes);
+  const deezer = options.lookupExternal ? deezerClient() : null;
+  const deezerStart = deezer?.requests ?? 0;
+  if (deezer) await lookupDeezer(deezer, items, outcomes);
 
   const wanted = [
     ...new Set(
@@ -390,7 +458,12 @@ export async function matchItems(
       ambiguous: count('ambiguous'),
       missing: count('missing'),
       jamendo: { enabled: client !== null, requests: jamendoRequests },
-      external: { enabled: audius !== null, requests: audius ? audius.requests - audiusStart : 0 },
+      external: {
+        enabled: audius !== null || deezer !== null,
+        requests:
+          (audius ? audius.requests - audiusStart : 0) +
+          (deezer ? deezer.requests - deezerStart : 0),
+      },
     },
   };
 }

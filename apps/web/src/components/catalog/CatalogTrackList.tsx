@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { useLikeStates } from '../../library/likes';
 import { artistLine } from '../../catalog/playerTrack';
 import { playCatalogTracks } from '../../catalog/playback';
+import { isPreviewTrack, type PreviewFields } from '../../catalog/preview';
 import { selectCurrentTrack, usePlayerStore } from '../../player/playerStore';
 import type { PlayContext } from '../../player/types';
 import { ArtistLinks } from './ArtistLinks';
@@ -67,6 +68,7 @@ export function CatalogTrackList({
             number={numbered ? (t.trackNumber ?? i + 1) : undefined}
             trackId={t.id}
             className={rowClassName}
+            preview={isPreviewTrack(t as TrackDto & PreviewFields)}
             actions={renderActions?.(t, i)}
             isCurrent={isCurrent}
             isPlaying={isPlaying}

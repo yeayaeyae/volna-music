@@ -317,7 +317,7 @@
 - `license` — короткий код лицензии, `licenseUrl` — страница лицензии (только для CC-кодов, у демо-контента нет), `attribution` — строка автора/источника для показа. `trackNumber`, `album`, `license`, `licenseUrl`, `attribution` отсутствуют в JSON, если значения нет (трек вне альбома, свой трек без лицензии).
 - `coverUrl` — обложка альбома трека (`/media/covers/<cover_key>`) или `null`. Файл по этому пути отдаёт media-часть сервера.
 - `coverThumbUrl` — превью обложки (около 200 px) для миниатюр 40–160 px; присутствует в `TrackDto`, `TrackDto.album` и `AlbumDto`. Если превью ещё нет (старый импорт, демо-обложки SVG), равно `coverUrl`; `null` только когда обложки нет вовсе. Клиенту достаточно `coverThumbUrl ?? coverUrl`.
-- `source` — `local` · `jamendo` · `audius`. Для `audius` в `TrackDto` есть `sourceUrl` (ссылка на трек на audius.co); интерфейс обязан показать «Powered by Audius» со ссылкой. `coverUrl`/`coverThumbUrl` у Audius — внешние https-URL (480 и 150 px), а не `/media/covers/...`; фото артиста `avatarUrl` тоже внешний URL. `durationSec` — секунды или `null`. `streamUrl` — относительный путь потока (см. раздел стриминга).
+- `source` — `local` · `jamendo` · `audius` · `deezer`. Для `deezer` (мейнстрим-каталог, только 30-секундные превью): `isPreview: true`, `previewSeconds: 30`, `sourceUrl` (страница трека на deezer.com), `listenLinks: { yandex, vk, spotify }` — поисковые ссылки «артист трек» для полного прослушивания (`https://music.yandex.ru/search?text=…`, `https://vk.com/audio?q=…`, `https://open.spotify.com/search/…`, значение в `encodeURIComponent`); у остальных источников этих полей нет. Обложки Deezer — внешние https-URL (`cover_xl` / `cover_medium`). Для `audius` в `TrackDto` есть `sourceUrl` (ссылка на трек на audius.co); интерфейс обязан показать «Powered by Audius» со ссылкой. `coverUrl`/`coverThumbUrl` у Audius — внешние https-URL (480 и 150 px), а не `/media/covers/...`; фото артиста `avatarUrl` тоже внешний URL. `durationSec` — секунды или `null`. `streamUrl` — относительный путь потока (см. раздел стриминга).
 
 `AlbumDto`:
 
@@ -425,6 +425,8 @@
 **Живая догрузка Jamendo выключена по умолчанию** (`JAMENDO_LIVE=0`, каталог Jamendo заморожен: ~191 импортированный трек остаётся). Всё описанное выше про Jamendo действует только при `JAMENDO_LIVE=1` и заданном `JAMENDO_CLIENT_ID`.
 
 **Живая догрузка Audius** (`AUDIUS_LIVE=1`, по умолчанию включена в production, ключ не нужен). Те же правила, что у Jamendo (условие `< min(10, limit)` локальных треков и `q` ≥ 2 символа, общий таймаут 2,5 с с досчётом в фоне, кэш по `q` 1 час, лимит 60 обращений/мин на инстанс, отдельные от Jamendo): параллельно `GET https://api.audius.co/v1/tracks/search?query=<q>&limit=20&app_name=volna` и `GET /users/search?query=<q>&limit=5`; для двух первых найденных пользователей берутся их треки (`/users/{id}/tracks`, до 10). Импортируются только треки с `is_streamable = true`, без `is_delete`, `is_unlisted`, `is_premium` и без `stream_conditions`. В `meta` добавляется `audius: { "queried": boolean, "imported": number }` (только при включённом `AUDIUS_LIVE`). Если включены оба источника, они опрашиваются параллельно, каждый со своим таймаутом.
+
+**Живая догрузка Deezer** (`DEEZER_LIVE=1`, по умолчанию 1 в production, ключ не нужен). Та же механика, что у Audius (таймаут 2,5 с с досчётом в фоне, кэш по `q` 1 час, лимит 60 обращений/мин, отдельные счётчики), выполняется параллельно с Audius и Jamendo: `GET https://api.deezer.com/search?q=<q>&limit=25`. В `meta` добавляется `deezer: { queried, imported }` (только при включённом `DEEZER_LIVE`). Страница артиста с `source = deezer` и < 10 видимых треков догружает `GET /artist/{id}/top?limit=30`.
 
 Страница артиста `GET /api/artists/:slug`: если артист из Audius (`source = audius`) и у него меньше 10 видимых треков, догружаются его треки (`/users/{id}/tracks`, до 30) с тем же таймаутом, кэшем и лимитом. Если артист из Jamendo (`source = jamendo`) и у него в каталоге меньше 10 видимых треков, при открытии догружаются его популярные треки (`/tracks?artist_id=<external_id>`, до 30) с тем же таймаутом 2,5 с, кэшем (по артисту, 1 час) и лимитом; не успели — отдаются локальные данные, импорт заканчивается в фоне.
 
@@ -535,6 +537,16 @@ Bearer необязателен. Гость (без `Authorization`) получ�
 
 CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, потому что стрим Audius редиректит на content-node с разными доменами (список нод динамический), а обложки и аватары лежат на разных CDN-хостах.
 
+### Источник Deezer (превью 30 с)
+
+Открытый API `https://api.deezer.com` без ключа (лимит 50 запросов за 5 с, клиент `integrations/deezer.ts` держит паузу ≥ 150 мс, таймаут 8 с, повторы на 429/5xx/сеть и на ошибку `{error:{code:4}}` — quota). Доступны только превью по 30 секунд; интерфейс обязан показывать, что это превью, и давать `listenLinks` для полного прослушивания.
+
+Импорт: `/chart/0/tracks` (до 100), `/chart/{genreId}/tracks` по жанрам Deezer (маппинг в наш справочник: Pop→pop, Rap/Hip Hop→hip-hop, Rock→rock, Dance/Electro→electronic, R&B→rnb, Alternative→indie, Jazz, Classical, Reggae, Metal, Country, Blues, Latin, Folk и т. д.), всего до 600 треков. Идемпотентность по `(source='deezer', external_id)` у артистов (id артиста Deezer), альбомов (каждый трек — сингл, `external_id` = id трека) и треков (id трека Deezer). Берутся треки с `readable` и `duration > 0`. Поля: `audio_url` = `https://api.deezer.com/track/<id>` (служебная ссылка, **не** превью: превью-URL подписаны и протухают, поэтому не хранятся), `source_url` = `link` трека, `attribution` = «Артист — Трек, Deezer (превью 30 с)». Обложки внешние: `albums.cover_url_external` = `album.cover_xl`, `cover_thumb_url_external` = `album.cover_medium`; `artists.avatar_url` = `artist.picture_xl`.
+
+Стрим: `GET /api/tracks/:id/stream-url` для deezer отдаёт обычную подписанную ссылку на наш `/stream`; `GET /api/tracks/:id/stream` делает `GET https://api.deezer.com/track/<external_id>` (кэш 10 минут в памяти) и отвечает 302 на свежий `preview`. Нет `preview` или Deezer недоступен → 404 `NOT_FOUND`.
+
+Автоимпорт на старте (в фоне; `DEEZER_IMPORT=1`, по умолчанию 1 в production): если deezer-треков меньше 500 — проходы chart с паузой между запросами (по умолчанию 300 мс), ошибки только логируются. «Моя волна» строится на клиенте; серверной выборки для неё нет, превью в такую выборку не попадают.
+
 ### Импорт каталога Jamendo (CLI)
 
 `npm run import:jamendo -w @volna/api -- --genre rock --limit 50 [--copy-audio]`. Эндпоинт `POST /admin/import/jamendo` (US-12) будет вызывать тот же сервис; в этой итерации реализован только CLI.
@@ -582,6 +594,9 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
 | `AUDIUS_IMPORT`           | `1` в production, иначе `0`           | автоимпорт trending Audius на старте сервера |
 | `AUDIUS_LIVE`             | `1` в production, иначе `0`           | живая догрузка Audius (поиск, страница артиста, `lookupExternal`) |
 | `AUDIUS_MIN_INTERVAL_MS`  | `200`                                 | пауза между запросами к Audius |
+| `DEEZER_IMPORT`           | `1` в production, иначе `0`           | автоимпорт чартов Deezer (превью 30 с) на старте |
+| `DEEZER_LIVE`             | `1` в production, иначе `0`           | живая догрузка Deezer (поиск, страница артиста, `lookupExternal`) |
+| `DEEZER_MIN_INTERVAL_MS`  | `150`                                 | пауза между запросами к Deezer |
 | `JAMENDO_BACKFILL`        | `1`                                   | фоновый догон фото артистов и превью обложек при старте сервера |
 
 ---
@@ -841,7 +856,7 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
 - `index` — позиция в `items`; результат есть на каждую позицию, в том же порядке.
 - `status`: `matched` — уверенное совпадение, есть `track`; `ambiguous` — возможные варианты, есть `candidates` (до 5 `TrackDto`, лучший первым), `track` нет; `missing` — не найдено. `track` и `candidates` отсутствуют, когда неприменимы.
 - `score` — оценка лучшего кандидата 0…1 (две цифры); у `missing` без кандидатов 0.
-- `source: "jamendo-new"` / `"audius-new"` — только у `matched`-трека, найденного и импортированного из Jamendo / Audius в этом запросе (остальные поля `source` не имеют).
+- `source: "jamendo-new"` / `"audius-new"` / `"deezer-new"` — только у `matched`-трека, найденного и импортированного из Jamendo / Audius в этом запросе (остальные поля `source` не имеют).
 
 **Как подбирается.** Кандидаты берутся из каталога существующим поиском (`search.service`: полнотекст `russian` + триграммы `pg_trgm`, видимость по правилам каталога): по названию и дополнительно среди треков артистов с похожим именем. Для каждого кандидата считается похожесть названия `T` и артиста `A` (0…1).
 
@@ -857,7 +872,7 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
 | `ambiguous` | не `matched`, но есть кандидаты с `T ≥ 0.6` и `A ≥ 0.5` |
 | `missing` | иначе |
 
-**`lookupExternal: true`** (необязательное булево, по умолчанию `false`). Для `missing`-позиций выполняется до 50 запросов в Audius (`GET /tracks/search?query=<артист> <название>&limit=5`, при `AUDIUS_LIVE=1`); берутся треки, пригодные к импорту (`is_streamable` и т. д.), применяются те же пороги, найденное импортируется и возвращается как `matched` с `source: "audius-new"`. `meta.external = { "enabled": boolean, "requests": number }`. `lookupJamendo` оставлен для совместимости и по-прежнему ищет в Jamendo (нужен `JAMENDO_CLIENT_ID`); на новые клиенты ориентироваться не нужно.
+**`lookupExternal: true`** (необязательное булево, по умолчанию `false`). Сначала Audius, потом для всё ещё `missing` — Deezer (`GET /search?q=…&limit=5`, при `DEEZER_LIVE=1`, до 50 запросов, импорт как `deezer-new`). Для `missing`-позиций выполняется до 50 запросов в Audius (`GET /tracks/search?query=<артист> <название>&limit=5`, при `AUDIUS_LIVE=1`); берутся треки, пригодные к импорту (`is_streamable` и т. д.), применяются те же пороги, найденное импортируется и возвращается как `matched` с `source: "audius-new"`. `meta.external = { "enabled": boolean, "requests": number }`. `lookupJamendo` оставлен для совместимости и по-прежнему ищет в Jamendo (нужен `JAMENDO_CLIENT_ID`); на новые клиенты ориентироваться не нужно.
 
 **`lookupJamendo: true`.** Для позиций со статусом `missing` (не `ambiguous`) выполняется до 50 запросов в Jamendo (`GET /tracks?name=<название>&artist_name=<артист>`, без скобок и `feat.`). Берутся только треки с CC-лицензией (`parseCcLicense`) и аудиоссылкой, затем применяются те же пороги; найденные импортируются существующим импортёром (идемпотентно по `external_id`, аудио остаётся ссылкой `audio_url`, обложка и превью копируются) и возвращаются как `matched` с `source: "jamendo-new"`. Позиции сверх 50 остаются `missing`. Без `JAMENDO_CLIENT_ID` флаг игнорируется (`meta.jamendo.enabled = false`). Запросы к Jamendo идут с паузой `JAMENDO_MIN_INTERVAL_MS`, поэтому запрос с поиском может идти десятки секунд.
 

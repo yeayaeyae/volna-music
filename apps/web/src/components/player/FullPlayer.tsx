@@ -1,4 +1,5 @@
 import { LicenseLine } from '../catalog/LicenseLine';
+import { ListenFullMenu, PreviewBadge } from '../catalog/PreviewBadge';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -199,7 +200,11 @@ export function FullPlayer({
       <div className="kp__stage">
         <div className="kp__kinetic" aria-hidden={showLyrics || undefined} inert={showLyrics}>
           <KineticTitle title={title} />
-          <p className="kp__artist">{artist}</p>
+          <p className="kp__artist">
+            {artist}
+            {track?.remote?.isPreview && <PreviewBadge />}
+          </p>
+          {track?.remote?.isPreview && <ListenFullMenu links={track.remote.listenLinks} />}
           {track && (
             <LicenseLine
               artist={track.artist}

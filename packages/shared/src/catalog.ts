@@ -11,7 +11,7 @@ export const SEARCH_MAX_QUERY_LENGTH = 100;
 export const HOME_BLOCK_SIZE = 12;
 export const ARTIST_TOP_TRACKS = 10;
 
-export type ContentSourceDto = 'local' | 'jamendo' | 'audius';
+export type ContentSourceDto = 'local' | 'jamendo' | 'audius' | 'deezer';
 export type TrackArtistRoleDto = 'main' | 'feat';
 export type AlbumTypeDto = 'album' | 'single' | 'ep';
 
@@ -37,6 +37,12 @@ export interface TrackGenreDto {
   name: string;
 }
 
+export interface TrackListenLinks {
+  yandex: string;
+  vk: string;
+  spotify: string;
+}
+
 export interface TrackDto {
   id: number;
   title: string;
@@ -60,6 +66,12 @@ export interface TrackDto {
   source: ContentSourceDto;
   /** ссылка на трек на внешней площадке (у `audius` - https://audius.co/...); интерфейс показывает «Powered by Audius» */
   sourceUrl?: string;
+  /** только `deezer`: доступно лишь превью */
+  isPreview?: boolean;
+  /** только `deezer`: длина превью, секунды (30) */
+  previewSeconds?: number;
+  /** только `deezer`: поисковые ссылки для полного прослушивания */
+  listenLinks?: TrackListenLinks;
   playCount: number;
   /** `/api/tracks/:id/stream` */
   streamUrl: string;
@@ -127,6 +139,8 @@ export interface SearchMeta {
   jamendo?: { queried: boolean; imported: number; capped?: boolean };
   /** живая догрузка из Audius; есть только когда она включена */
   audius?: { queried: boolean; imported: number };
+  /** живая догрузка из Deezer (превью 30 с); есть только когда она включена */
+  deezer?: { queried: boolean; imported: number };
 }
 
 export interface HomeDto {

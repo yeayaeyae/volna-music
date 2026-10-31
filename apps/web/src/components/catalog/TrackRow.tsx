@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { formatTime } from '../../lib/format';
 import { AddToPlaylistButton } from '../library/AddToPlaylistButton';
 import { LikeButton } from '../library/LikeButton';
+import { PreviewBadge } from './PreviewBadge';
 import { Cover } from '../player/parts';
 import { NowPlayingBars } from './NowPlayingBars';
 
@@ -31,6 +32,8 @@ export interface TrackRowProps {
   className?: string | undefined;
   /** Дополнительные кнопки справа (например, «Удалить»). */
   actions?: ReactNode;
+  /** Превью 30 с: рядом с названием бейдж «Превью». */
+  preview?: boolean | undefined;
 }
 
 /**
@@ -54,6 +57,7 @@ export function TrackRow({
   trackId,
   className,
   actions,
+  preview,
 }: TrackRowProps) {
   const action = isCurrent && isPlaying ? 'Пауза' : 'Воспроизвести';
   return (
@@ -90,7 +94,10 @@ export function TrackRow({
         )}
       </button>
       <span className="track-row__text">
-        <span className="track-row__title">{title}</span>
+        <span className="track-row__title">
+          {title}
+          {preview && <PreviewBadge />}
+        </span>
         <span className="track-row__sub">
           {subtitle}
           {albumInline && <span className="track-row__album-inline"> · {albumInline}</span>}

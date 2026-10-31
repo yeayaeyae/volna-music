@@ -37,7 +37,10 @@ describe('LicenseLine и подвал', () => {
 
   it('подвал упоминает Audius рядом с Jamendo', () => {
     render(<Footer />);
-    expect(screen.getByRole('link', { name: 'Audius' })).toHaveAttribute('href', 'https://audius.co');
+    expect(screen.getByRole('link', { name: 'Audius' })).toHaveAttribute(
+      'href',
+      'https://audius.co',
+    );
     expect(screen.getByRole('link', { name: 'Jamendo' })).toBeInTheDocument();
   });
 });

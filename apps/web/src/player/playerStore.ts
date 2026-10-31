@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { PREVIEW_TOAST, takePreviewToast } from '../catalog/preview';
 import { pushToast } from '../toast/toastStore';
 import { getNextIndex, getPrevIndex, shuffleArray } from './queue';
 import type { PlayerTrack, RepeatMode } from './types';
@@ -200,6 +201,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
   const onEnded = () => {
     const { repeat, index, queue } = get();
+    if (queue[index]?.remote?.isPreview && takePreviewToast())
+      pushToast(PREVIEW_TOAST, 'info', 7000);
     if (repeat === 'one') {
       audio.currentTime = 0;
       void startPlayback(loadToken);
@@ -221,6 +224,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     if (!switching) set({ currentTime: audio.currentTime });
   });
   const syncDuration = () => {
+    // у превью показываем заявленные 30 с, а не фактическую длину файла (29.8 и т. п.)
+    if (selectCurrentTrack(get())?.remote?.isPreview) return;
     if (Number.isFinite(audio.duration) && audio.duration > 0) set({ duration: audio.duration });
   };
   audio.addEventListener('durationchange', syncDuration);

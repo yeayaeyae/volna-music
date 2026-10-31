@@ -3,6 +3,7 @@ import { Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { playCatalogTracks } from '../../catalog/playback';
 import { artistLine } from '../../catalog/playerTrack';
+import { isPreviewTrack, type PreviewFields } from '../../catalog/preview';
 import { matchImport } from '../../import/api';
 import {
   groupMatches,
@@ -186,6 +187,9 @@ export function MatchStep({
                       {trackLabel(e.track!)}
                       {(e.source === 'jamendo-new' || e.source === 'audius-new') && (
                         <span className="badge badge--new">новое</span>
+                      )}
+                      {isPreviewTrack(e.track as PreviewFields) && (
+                        <span className="badge badge--preview">превью</span>
                       )}
                     </span>
                     <span className="muted import-row__src">В списке: {fmt(e.item)}</span>

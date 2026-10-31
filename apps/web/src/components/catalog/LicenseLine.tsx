@@ -29,6 +29,20 @@ export function LicenseLine({
       </p>
     );
   }
+  if (source === 'deezer') {
+    return (
+      <p className={`license-line ${className}`.trim()}>
+        {artist} ·{' '}
+        {sourceUrl ? (
+          <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
+            Превью: Deezer
+          </a>
+        ) : (
+          'Превью: Deezer'
+        )}
+      </p>
+    );
+  }
   if (!license) return null;
   const url = licenseUrl(license);
   return (
