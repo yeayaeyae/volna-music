@@ -9,7 +9,13 @@ export const PASSWORD = 'abcdef12';
 /** Приложение с большими лимитами: обычные тесты не упираются в rate limit. */
 export function makeApp(options: AppOptions = {}) {
   return createApp({
-    rateLimit: { authMax: 10_000, refreshMax: 10_000, windowMs: 60_000, ...options.rateLimit },
+    rateLimit: {
+      authMax: 10_000,
+      refreshMax: 10_000,
+      importMax: 10_000,
+      windowMs: 60_000,
+      ...options.rateLimit,
+    },
     trustProxy: options.trustProxy,
   });
 }

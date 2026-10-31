@@ -57,7 +57,7 @@ export function AlbumPage() {
   return (
     <article className="entity">
       <PageHero coverUrl={a.coverUrl} className="hero--album">
-        <Cover url={a.coverUrl ?? undefined} className="cover--hero" />
+        <Cover url={a.coverUrl ?? undefined} className="cover--hero" size={600} eager />
         <div className="entity__info">
           <p className="entity__kind">{TYPE_LABEL[a.type]}</p>
           <h1>{a.title}</h1>

@@ -26,6 +26,9 @@ export function Avatar({ user }: { user: Pick<PublicUser, 'displayName' | 'avata
         <img
           src={user.avatarUrl ?? undefined}
           alt=""
+          width={36}
+          height={36}
+          decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}
           onError={() => setFailedUrl(user.avatarUrl)}
@@ -70,6 +73,8 @@ export function AccountMenu() {
   }
 
   if (status === 'guest' || !user) {
+    // на самих страницах входа и регистрации кнопка «Войти» только мешает
+    if (location.pathname === '/login' || location.pathname === '/register') return null;
     const from = location.pathname + location.search;
     return (
       <Link className="btn btn--primary btn--sm" to="/login" state={{ from }}>

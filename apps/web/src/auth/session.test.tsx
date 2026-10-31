@@ -22,6 +22,7 @@ import { refreshSession } from './refresh';
 import { fromLocationState, safeReturnPath, saveReturnTo, takeReturnTo } from './returnTo';
 import type { PlayerTrack } from '../player/types';
 import { initAuth, logout, resetAuthInit } from './session';
+import { SESSION_HINT_KEY, forgetSession, markSession, readSessionHint } from './sessionHint';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -33,12 +34,14 @@ beforeEach(() => {
   vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
   resetAuthChannel();
   resetAuthInit();
+  markSession(); // по умолчанию в браузере уже был вход, поэтому старт делает refresh
   useAuthStore.setState({ status: 'loading', accessToken: null, user: null });
   useToastStore.setState({ toasts: [] });
   queryClient.clear();
 });
 
 afterEach(() => {
+  localStorage.removeItem(SESSION_HINT_KEY);
   vi.restoreAllMocks();
   resetAuthChannel();
   vi.unstubAllGlobals();
@@ -52,6 +55,47 @@ describe('initAuth: тихий refresh при старте', () => {
     expect(useAuthStore.getState()).toMatchObject({ accessToken: 'tok', user: testUser });
     expect(api.fn.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', credentials: 'include' });
     expect(useToastStore.getState().toasts).toHaveLength(0);
+  });
+
+  it("признак '0' → гость сразу, POST /auth/refresh не вызывается", async () => {
+    forgetSession();
+    expect(localStorage.getItem(SESSION_HINT_KEY)).toBe('0');
+    const api = mockFetch({});
+    initAuth();
+    await waitFor(() => expect(useAuthStore.getState().status).toBe('guest'));
+    expect(api.fn).not.toHaveBeenCalled();
+  });
+
+  it('ключа нет (раньше не проверяли): один refresh; успех ставит признак 1', async () => {
+    localStorage.removeItem(SESSION_HINT_KEY);
+    const api = mockFetch({ 'POST /api/auth/refresh': () => ok(authResponse('tok')) });
+    initAuth();
+    await waitFor(() => expect(useAuthStore.getState().status).toBe('authed'));
+    expect(api.count('POST /api/auth/refresh')).toBe(1);
+    expect(readSessionHint()).toBe('yes');
+  });
+
+  it("ключа нет и 401: пишем '0', следующий старт refresh не делает", async () => {
+    localStorage.removeItem(SESSION_HINT_KEY);
+    mockFetch({ 'POST /api/auth/refresh': () => fail(401, 'REFRESH_INVALID', 'Нет сессии') });
+    initAuth();
+    await waitFor(() => expect(useAuthStore.getState().status).toBe('guest'));
+    expect(localStorage.getItem(SESSION_HINT_KEY)).toBe('0');
+    resetAuthInit();
+    useAuthStore.setState({ status: 'loading', accessToken: null, user: null });
+    const api = mockFetch({});
+    initAuth();
+    await waitFor(() => expect(useAuthStore.getState().status).toBe('guest'));
+    expect(api.fn).not.toHaveBeenCalled();
+  });
+
+  it('вход ставит признак 1, отказ refresh снимает (0)', async () => {
+    forgetSession();
+    useAuthStore.getState().setSession(authResponse('tok'));
+    expect(readSessionHint()).toBe('yes');
+    mockFetch({ 'POST /api/auth/refresh': () => fail(401, 'REFRESH_INVALID', 'Нет сессии') });
+    await refreshSession();
+    expect(readSessionHint()).toBe('no');
   });
 
   it('401 → гость, без ошибок в интерфейсе', async () => {

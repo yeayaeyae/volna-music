@@ -22,11 +22,34 @@ import {
 import { formatTime } from '../../lib/format';
 import { getAudio, usePlayerStore } from '../../player/playerStore';
 
-export function Cover({ url, className = '' }: { url?: string; className?: string }) {
+/**
+ * Обложка. `size` - собственный размер картинки в px (атрибуты width/height: место резервируется
+ * заранее, без скачков раскладки); `eager` - только для первой обложки экрана, остальные ленивые.
+ */
+export function Cover({
+  url,
+  className = '',
+  size = 160,
+  eager = false,
+}: {
+  url?: string | undefined;
+  className?: string;
+  size?: number;
+  eager?: boolean;
+}) {
   return (
     <div className={`cover ${className}`}>
       {url ? (
-        <img src={url} alt="" draggable={false} />
+        <img
+          src={url}
+          alt=""
+          width={size}
+          height={size}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          draggable={false}
+        />
       ) : (
         <Music className="cover__placeholder" aria-hidden="true" />
       )}
@@ -57,7 +80,7 @@ function useRangeTip(format: (fraction: number) => string) {
 function RangeTip({ tip }: { tip: { x: number; text: string } | null }) {
   if (!tip) return null;
   return (
-    <span className="range-tip" style={{ left: `${tip.x}%` }} aria-hidden="true">
+    <span className="range-tip" style={{ left: `clamp(1.5rem, ${tip.x}%, calc(100% - 1.5rem))` }} aria-hidden="true">
       {tip.text}
     </span>
   );

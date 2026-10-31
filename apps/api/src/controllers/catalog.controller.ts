@@ -2,6 +2,7 @@ import type { RequestHandler, Response } from 'express';
 import {
   albumsQuerySchema,
   artistsQuerySchema,
+  genresQuerySchema,
   genreTracksQuerySchema,
   idParamSchema,
   searchQuerySchema,
@@ -79,8 +80,9 @@ export const getArtist: RequestHandler = async (req, res) => {
   send(res, await artists.getArtist(slug));
 };
 
-export const listGenres: RequestHandler = async (_req, res) => {
-  const items = await genres.listGenres();
+export const listGenres: RequestHandler = async (req, res) => {
+  const { all } = genresQuerySchema.parse(req.query);
+  const items = await genres.listGenres(all);
   const meta: TotalMeta = { total: items.length };
   send(res, items, meta);
 };
@@ -93,8 +95,12 @@ export const listGenreTracks: RequestHandler = async (req, res) => {
 
 export const searchCatalog: RequestHandler = async (req, res) => {
   const { q, type, limit } = searchQuerySchema.parse(req.query);
-  const result = await search.search({ q, types: type ?? [...SEARCH_TYPES], limit });
-  const meta: SearchMeta = { q, limit };
+  const { result, jamendo, audius } = await search.searchWithLive({
+    q,
+    types: type ?? [...SEARCH_TYPES],
+    limit,
+  });
+  const meta: SearchMeta = { q, limit, ...(jamendo && { jamendo }), ...(audius && { audius }) };
   send(res, result, meta);
 };
 

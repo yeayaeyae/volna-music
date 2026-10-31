@@ -12,7 +12,7 @@ const ISLAND_HEIGHT = 68;
 type Phase = 'closed' | PlayerPhase;
 
 /**
- * «Остров» (мини-плеер, всегда виден) и полноэкранный плеер. Состояния: остров свёрнут/раскрыт;
+ * «Остров» (мини-плеер; виден, как только есть текущий трек) и полноэкранный плеер. Состояния: остров свёрнут/раскрыт;
  * плеер закрыт/открыт/закрывается. Escape сначала закрывает плеер (его обрабатывает useModal),
  * потом раскрытый остров. Фокус: при открытии плеера - внутрь, при закрытии - на остров.
  */
@@ -21,7 +21,7 @@ export function MiniPlayer() {
   const trackId = track?.remote?.trackId;
   // сердечко текущего трека может быть не в видимом списке: узнаём его состояние отдельно
   useLikeStates(trackId !== undefined ? [trackId] : []);
-  const accent = usePlayerAccent(track?.coverUrl);
+  const accent = usePlayerAccent(track?.coverThumbUrl ?? track?.coverUrl);
 
   const [islandOpen, setIslandOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>('closed');
@@ -94,17 +94,20 @@ export function MiniPlayer() {
         aria-hidden="true"
         onClick={collapseIsland}
       />
-      <Island
-        track={track}
-        open={islandOpen}
-        hidden={phase === 'open'}
-        accent={accent}
-        onOpen={() => setIslandOpen(true)}
-        onClose={collapseIsland}
-        onOpenPlayer={openPlayer}
-        openerRef={openerRef}
-        footerRef={footerRef}
-      />
+      {/* пока ничего не играло, остров не показываем; он выезжает при первом запуске трека */}
+      {(track || phase !== 'closed') && (
+        <Island
+          track={track}
+          open={islandOpen}
+          hidden={phase === 'open'}
+          accent={accent}
+          onOpen={() => setIslandOpen(true)}
+          onClose={collapseIsland}
+          onOpenPlayer={openPlayer}
+          openerRef={openerRef}
+          footerRef={footerRef}
+        />
+      )}
       {phase !== 'closed' && (
         <FullPlayer
           phase={phase}

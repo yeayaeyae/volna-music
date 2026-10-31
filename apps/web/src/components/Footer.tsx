@@ -5,7 +5,11 @@ export function Footer() {
       <a href="https://www.jamendo.com" target="_blank" rel="noopener noreferrer">
         Jamendo
       </a>{' '}
-      распространяется по лицензиям Creative Commons
+      и{' '}
+      <a href="https://audius.co" target="_blank" rel="noopener noreferrer">
+        Audius
+      </a>{' '}
+      распространяется по лицензиям Creative Commons и условиям площадок
     </footer>
   );
 }

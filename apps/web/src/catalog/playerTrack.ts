@@ -1,4 +1,5 @@
 import type { TrackDto } from '@volna/shared';
+import { thumbOf } from '../lib/thumb';
 import type { PlayContext, PlayerTrack } from '../player/types';
 import { getStreamUrl, invalidateStreamUrl, isStreamUrlFresh } from './streamUrl';
 
@@ -19,6 +20,7 @@ export function toRemoteTrack(dto: TrackDto, context: PlayContext): PlayerTrack 
     ...(dto.album && { album: dto.album.title }),
     ...(dto.durationSec != null && { durationSec: dto.durationSec }),
     ...(dto.coverUrl && { coverUrl: dto.coverUrl }),
+    ...(thumbOf(dto) && { coverThumbUrl: thumbOf(dto)! }),
     source: 'remote',
     getSrc: () => getStreamUrl(dto.id),
     isSrcFresh: () => isStreamUrlFresh(dto.id),
@@ -30,6 +32,8 @@ export function toRemoteTrack(dto: TrackDto, context: PlayContext): PlayerTrack 
       ...(dto.album && { albumId: dto.album.id }),
       ...(dto.license && { license: dto.license }),
       ...(dto.attribution && { attribution: dto.attribution }),
+      ...(dto.source && { source: dto.source }),
+      ...(dto.sourceUrl && { sourceUrl: dto.sourceUrl }),
     },
   };
 }

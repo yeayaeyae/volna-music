@@ -3,6 +3,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import {
   type Account,
   accountButton,
+  restoreSessionHint,
   expect,
   loginViaUi,
   logoutViaUi,
@@ -578,6 +579,7 @@ test.describe('US-34 синхронизация с профилем', () => {
     const b = newAccount('Второй Юзер');
     const res = await page.request.post('/api/auth/register', { data: b });
     expect(res.status()).toBe(201);
+    await restoreSessionHint(page);
     await page.goto('/settings');
     await expect(accountButton(page, 'Второй Юзер')).toBeVisible();
     // у нового пользователя на сервере пусто, локальные настройки устройства принадлежат гостю/прошлому сеансу,

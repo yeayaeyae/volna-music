@@ -21,6 +21,7 @@ import {
   myPlaylistsQuery,
 } from '../library/queries';
 import { pushToast } from '../toast/toastStore';
+import { thumbOf } from '../lib/thumb';
 
 const TABS = [
   { id: 'tracks', label: 'Треки' },
@@ -245,7 +246,7 @@ function PlaylistCard({ playlist: p }: { playlist: PlaylistDto }) {
   return (
     <li className="playlist-card">
       <Link to={`/playlist/${p.id}`} tabIndex={-1} aria-hidden="true">
-        <Cover url={p.coverUrl ?? undefined} className="cover--card" />
+        <Cover url={thumbOf(p)} className="cover--card" />
       </Link>
       <Link to={`/playlist/${p.id}`} className="playlist-card__title">
         {p.title}

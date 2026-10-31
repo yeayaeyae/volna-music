@@ -11,7 +11,7 @@ export const SEARCH_MAX_QUERY_LENGTH = 100;
 export const HOME_BLOCK_SIZE = 12;
 export const ARTIST_TOP_TRACKS = 10;
 
-export type ContentSourceDto = 'local' | 'jamendo';
+export type ContentSourceDto = 'local' | 'jamendo' | 'audius';
 export type TrackArtistRoleDto = 'main' | 'feat';
 export type AlbumTypeDto = 'album' | 'single' | 'ep';
 
@@ -28,6 +28,8 @@ export interface TrackAlbumDto {
   id: number;
   title: string;
   coverUrl: string | null;
+  /** превью ~200 px; нет превью - равно coverUrl (в ответах API присутствует всегда) */
+  coverThumbUrl?: string | null;
 }
 
 export interface TrackGenreDto {
@@ -47,6 +49,8 @@ export interface TrackDto {
   genres: TrackGenreDto[];
   /** обложка альбома: `/media/covers/<cover_key>` или null */
   coverUrl: string | null;
+  /** превью обложки для миниатюр; нет превью - равно coverUrl */
+  coverThumbUrl?: string | null;
   /** короткий код лицензии: «CC BY-SA 3.0» */
   license?: string;
   /** страница лицензии (creativecommons.org); только для CC-кодов */
@@ -54,6 +58,8 @@ export interface TrackDto {
   /** автор и источник: строка для показа в интерфейсе */
   attribution?: string;
   source: ContentSourceDto;
+  /** ссылка на трек на внешней площадке (у `audius` - https://audius.co/...); интерфейс показывает «Powered by Audius» */
+  sourceUrl?: string;
   playCount: number;
   /** `/api/tracks/:id/stream` */
   streamUrl: string;
@@ -69,6 +75,8 @@ export interface AlbumDto {
   id: number;
   title: string;
   coverUrl: string | null;
+  /** превью обложки для миниатюр; нет превью - равно coverUrl */
+  coverThumbUrl?: string | null;
   /** YYYY-MM-DD */
   releaseDate: string | null;
   type: AlbumTypeDto;
@@ -115,6 +123,10 @@ export interface SearchResultDto {
 export interface SearchMeta {
   q: string;
   limit: number;
+  /** живая догрузка из Jamendo; есть только когда она включена */
+  jamendo?: { queried: boolean; imported: number; capped?: boolean };
+  /** живая догрузка из Audius; есть только когда она включена */
+  audius?: { queried: boolean; imported: number };
 }
 
 export interface HomeDto {
@@ -151,6 +163,14 @@ export const idSchema = z
   .regex(/^[1-9]\d{0,9}$/, 'Идентификатор должен быть положительным целым числом')
   .transform(Number)
   .refine((n) => n <= MAX_INT4, 'Идентификатор вне допустимого диапазона');
+
+/** `GET /genres?all=1` - показать и малочисленные жанры. */
+export const genresQuerySchema = z.object({
+  all: z
+    .enum(['1', 'true', '0', 'false'], { error: 'Допустимые значения all: 1, true' })
+    .transform((v) => v === '1' || v === 'true')
+    .default(false),
+});
 
 export const idParamSchema = z.object({ id: idSchema });
 export const slugParamSchema = z.object({ slug: slugParam('slug') });

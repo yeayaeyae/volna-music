@@ -47,6 +47,11 @@ const flag = (defaultValue: boolean) =>
     return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
   }, z.boolean());
 
+function boolFlag(value: string | undefined, defaultValue: boolean): boolean {
+  if (value === undefined) return defaultValue;
+  return ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(4000),
@@ -85,6 +90,22 @@ const envSchema = z.object({
   JAMENDO_CLIENT_ID: z.string().default(''),
   // минимальная пауза между запросами к Jamendo (лимиты API), мс
   JAMENDO_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(600),
+  // импорт плейлистов Spotify по ссылке (client credentials); без ключей - SOURCE_NOT_CONFIGURED
+  SPOTIFY_CLIENT_ID: z.string().default(''),
+  SPOTIFY_CLIENT_SECRET: z.string().default(''),
+  // фоновый догон фото артистов и превью обложек Jamendo при старте сервера
+  JAMENDO_BACKFILL: flag(true),
+  // каталог Jamendo заморожен: живая догрузка и автоимпорт на старте выключены по умолчанию
+  JAMENDO_LIVE: flag(false),
+  JAMENDO_AUTOIMPORT: flag(false),
+  // Audius: автоимпорт trending на старте и живая догрузка; по умолчанию включены в production
+  AUDIUS_IMPORT: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  AUDIUS_LIVE: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  AUDIUS_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(200),
+  // потолок jamendo-треков в каталоге: выше живая догрузка и автоимпорт ничего не импортируют
+  JAMENDO_MAX_TRACKS: z.coerce.number().int().min(0).default(6000),
+  // лимит import/parse|link|match: запросов на пользователя за окно
+  RATE_LIMIT_IMPORT_MAX: z.coerce.number().int().min(1).default(10),
   // стоимость bcrypt (в тестах понижается через BCRYPT_COST=4)
   BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
   // лимиты частоты запросов (docs/API.md, «Лимиты частоты»)
@@ -120,6 +141,8 @@ export const env = {
     parsed.data.STORAGE_DRIVER ?? (parsed.data.NODE_ENV === 'production' ? 's3' : 'local'),
   S3_PUBLIC_ENDPOINT: parsed.data.S3_PUBLIC_ENDPOINT ?? parsed.data.S3_ENDPOINT,
   MEDIA_LOCAL_DIR: path.resolve(rootDir, parsed.data.MEDIA_LOCAL_DIR),
+  AUDIUS_IMPORT: boolFlag(parsed.data.AUDIUS_IMPORT, parsed.data.NODE_ENV === 'production'),
+  AUDIUS_LIVE: boolFlag(parsed.data.AUDIUS_LIVE, parsed.data.NODE_ENV === 'production'),
   DEMO_CATALOG:
     parsed.data.DEMO_CATALOG ??
     (parsed.data.NODE_ENV === 'production' && parsed.data.JAMENDO_CLIENT_ID ? 'off' : 'on'),

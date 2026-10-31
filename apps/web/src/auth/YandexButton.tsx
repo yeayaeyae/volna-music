@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { errorMessage, isApiError } from '../api/errors';
 import { navigateExternal } from '../lib/navigate';
+import { fetchPublicConfig } from '../config/publicConfig';
 import { saveReturnTo } from './returnTo';
 import { fetchYandexUrl } from './session';
 
@@ -78,14 +79,20 @@ export function YandexButton({ returnTo }: Props) {
 export const YANDEX_AVAILABLE_KEY = ['auth', 'yandex-available'] as const;
 
 /**
- * Настроен ли на сервере вход через Яндекс. Проверяется один раз за сессию вкладки (результат кэшируется):
- * GET /auth/yandex/url отвечает 503 YANDEX_NOT_CONFIGURED, если нет ключей. Любая другая ошибка
- * (сеть, 5xx) не считается отказом: кнопку показываем, а при нажатии пользователь увидит причину.
+ * Настроен ли на сервере вход через Яндекс. Источник - публичный конфиг (GET /api/config): если
+ * `yandexEnabled === false`, адрес `/auth/yandex/url` не запрашивается вовсе. Если конфиг получить
+ * нельзя (старый сервер, сеть), проверяем по-старому: GET /auth/yandex/url отвечает 503
+ * YANDEX_NOT_CONFIGURED, если нет ключей; любая другая ошибка не считается отказом. Результат кэшируется.
  */
 export function useYandexAvailable() {
   return useQuery({
     queryKey: YANDEX_AVAILABLE_KEY,
     queryFn: async () => {
+      try {
+        return (await fetchPublicConfig()).yandexEnabled;
+      } catch {
+        /* конфиг недоступен: проверяем по адресу входа */
+      }
       try {
         await fetchYandexUrl();
         return true;

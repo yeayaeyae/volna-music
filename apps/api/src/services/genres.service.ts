@@ -1,12 +1,15 @@
-import type { GenreDto, TrackDto, TrackSort } from '@volna/shared';
+import { GENRE_MIN_TRACKS, type GenreDto, type TrackDto, type TrackSort } from '@volna/shared';
 import { HttpError } from '../middleware/errors.js';
 import { Genre } from '../models/index.js';
 import { loadGenres } from './catalog-mapper.js';
 import { listTracks } from './tracks.service.js';
 
-/** Жанры, в которых есть видимые треки, по алфавиту. */
-export function listGenres(): Promise<GenreDto[]> {
-  return loadGenres('name');
+/**
+ * Жанры по русскому названию. По умолчанию без жанров, где меньше GENRE_MIN_TRACKS видимых
+ * треков; `all` отдаёт все жанры хотя бы с одним видимым треком.
+ */
+export function listGenres(all = false): Promise<GenreDto[]> {
+  return loadGenres('name', undefined, all ? 1 : GENRE_MIN_TRACKS);
 }
 
 /** Треки жанра; несуществующий жанр - 404, существующий пустой - пустой список. */

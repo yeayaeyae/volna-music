@@ -2232,10 +2232,8 @@ html[data-vt='page'] .mini-player {
 }
 
 /* ───────── Появление списков (stagger) ───────── */
-.track-list > .track-row,
-.stagger > *,
-.shelf__row > .shelf__item,
-.playlist-grid > * {
+/* Появляются только карточки каруселей; строки треков и списки видны сразу, без анимации */
+.shelf__row > .shelf__item {
   animation: rise var(--dur-3) var(--ease) backwards;
 }
 
@@ -3780,7 +3778,7 @@ html[data-vt='page'] .mini-player {
 
 .site-footer {
   margin-top: var(--sp-6, 2rem);
-  padding: var(--sp-3) 0 calc(var(--sp-3) + 5rem);
+  padding: var(--sp-3) 0;
   font-size: 0.75rem;
   color: var(--muted);
 }
@@ -3804,4 +3802,435 @@ html[data-vt='page'] .mini-player {
   list-style: none;
   font-size: 0.8125rem;
   color: var(--muted);
+}
+
+/* ───────── Отступ под остров, шапка, плашка сбоя, сайдбар ───────── */
+/* пустой плеер скрыт, поэтому место под остров (высота + 24 px) резервируется, только когда он есть */
+.app {
+  padding-bottom: var(--safe-b);
+}
+
+.app--has-player {
+  padding-bottom: calc(var(--island-h) + 16px + 24px + var(--safe-b));
+}
+
+@media (min-width: 721px) {
+  .app--has-player .sidebar {
+    height: calc(100dvh - var(--island-h) - 40px - var(--safe-b));
+  }
+
+  .app:not(.app--has-player) .sidebar {
+    height: calc(100dvh - var(--safe-b));
+  }
+}
+
+@media (max-width: 720px) {
+  .app {
+    padding-bottom: calc(var(--nav-h) + var(--safe-b));
+  }
+
+  .app--has-player {
+    padding-bottom: calc(
+      var(--nav-h) + var(--safe-b) + var(--island-gap) + var(--island-h) + 24px
+    );
+  }
+}
+
+.topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+a.icon-btn {
+  text-decoration: none;
+}
+
+.service-alert {
+  position: sticky;
+  bottom: calc(var(--safe-b) + 0.5rem);
+  z-index: 15;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--sp-3);
+  pointer-events: none;
+}
+
+.service-alert__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--text);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.service-alert__link:hover {
+  text-decoration: underline;
+}
+
+.sidebar-block {
+  margin-top: var(--sp-5);
+}
+
+.sidebar-block__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--sp-1);
+  padding: 0 var(--sp-3);
+}
+
+.sidebar-block__title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sidebar-block__all {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.sidebar-block__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar-block__item {
+  display: block;
+  overflow: hidden;
+  min-height: 2.25rem;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: 0.5rem;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9375rem;
+  text-align: left;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+  cursor: pointer;
+}
+
+.sidebar-block__item:hover {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+/* свёрнутая панель и нижняя навигация (телефон): блок плейлистов не нужен */
+.app--collapsed .sidebar-block {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .sidebar-block {
+    display: none;
+  }
+}
+
+/* остров выезжает при первом запуске трека */
+.mini-player.island {
+  animation: island-in 520ms var(--spring) backwards;
+}
+
+@keyframes island-in {
+  from {
+    opacity: 0;
+    transform: translateY(32px) scale(0.92);
+  }
+}
+
+/* ───────── Мобильная главная: первый экран с треками ───────── */
+@media (max-width: 600px) {
+  .home__eyebrow {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .home__title {
+    margin-bottom: var(--sp-3);
+  }
+
+  .home__greeting {
+    font-size: 1.75rem;
+  }
+
+  .wave-hero {
+    min-height: 0;
+    gap: var(--sp-3);
+    margin-bottom: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .wave-hero__title {
+    margin-bottom: 0.25rem;
+    font-size: 2rem;
+  }
+
+  .wave-hero__sub {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.875rem;
+  }
+
+  .wave-hero__play {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
+  .feature {
+    min-height: 0;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+  }
+
+  .feature__cover {
+    width: 5rem;
+    border-radius: 0.75rem;
+  }
+
+  .feature__title {
+    font-size: 1.25rem;
+  }
+
+  .feature__sub {
+    margin-bottom: var(--sp-2);
+    font-size: 0.875rem;
+  }
+
+  .feature__play {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .carousel {
+    margin-bottom: var(--sp-2);
+  }
+
+  /* точки и кнопка паузы в одном ряду, цели по 44 px: стрелок на телефоне нет (листают свайпом и точками) */
+  .carousel__controls {
+    flex-wrap: nowrap;
+    gap: 0;
+    margin-top: 0;
+  }
+
+  .carousel__step {
+    display: none;
+  }
+}
+
+/* ───────── Перенос музыки (/import) ───────── */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: var(--sp-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--muted);
+}
+
+.steps__item--current {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.steps__num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: 0.875rem;
+}
+
+.steps__item--current .steps__num {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.import-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-width: 40rem;
+}
+
+.import-textarea {
+  min-height: 10rem;
+  padding: var(--sp-2) var(--sp-3);
+  font: inherit;
+  resize: vertical;
+}
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-5) var(--sp-3);
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.dropzone--over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.import-error {
+  max-width: 40rem;
+  margin: var(--sp-3) 0;
+}
+
+.import-help {
+  max-width: 40rem;
+  margin-top: var(--sp-5);
+  color: var(--muted);
+}
+
+.import-help h2 {
+  margin: 0 0 var(--sp-2);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.import-help a {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--touch);
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent);
+}
+
+.import-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.import-results section {
+  margin-top: var(--sp-4);
+}
+
+.import-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.import-row--block {
+  display: block;
+}
+
+.import-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-row__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.import-row__src {
+  font-size: 0.8125rem;
+}
+
+.import-pick {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.import-pick legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.import-pick__option {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.import-pick__option .check {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-target {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.badge--new {
+  margin-left: var(--sp-2);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.import-footer {
+  margin-top: var(--sp-4);
+}
+
+.import-done h2 {
+  margin: 0 0 var(--sp-1);
 }

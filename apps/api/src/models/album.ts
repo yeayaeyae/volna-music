@@ -16,6 +16,8 @@ export class Album extends Model<InferAttributes<Album>, InferCreationAttributes
   declare artistId: number;
   declare title: string;
   declare coverKey: string | null;
+  /** превью обложки (~200 px) в бакете covers */
+  declare coverThumbKey: CreationOptional<string | null>;
   /** DATE (YYYY-MM-DD) */
   declare releaseDate: string | null;
   declare type: CreationOptional<AlbumType>;
@@ -33,6 +35,7 @@ Album.init(
     artistId: { type: DataTypes.INTEGER, allowNull: false },
     title: { type: DataTypes.STRING(255), allowNull: false },
     coverKey: { type: DataTypes.STRING(500), allowNull: true },
+    coverThumbKey: { type: DataTypes.STRING(500), allowNull: true },
     releaseDate: { type: DataTypes.DATEONLY, allowNull: true },
     type: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'album' },
     source: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'local' },

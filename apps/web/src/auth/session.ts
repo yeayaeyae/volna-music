@@ -14,6 +14,7 @@ import { pushToast } from '../toast/toastStore';
 import { useAuthStore } from './authStore';
 import { broadcastAuth, listenAuth } from './channel';
 import { dropSession, refreshSession } from './refresh';
+import { shouldTryRefresh } from './sessionHint';
 
 let started = false;
 
@@ -50,6 +51,11 @@ export function initAuth(): void {
   });
 
   const bootstrap = async () => {
+    // гость, который здесь не входил: refresh не нужен (не плодим 401 в консоли)
+    if (!shouldTryRefresh()) {
+      useAuthStore.getState().clear();
+      return;
+    }
     const outcome = await refreshSession();
     if (outcome === 'failed' && useAuthStore.getState().status === 'loading') {
       // сервер недоступен: показываем интерфейс как гостю, но при появлении сети пробуем снова

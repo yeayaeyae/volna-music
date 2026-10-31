@@ -1,3 +1,4 @@
+import { GENRE_MIN_TRACKS, genreNameRu } from '@volna/shared';
 import type {
   AlbumDto,
   AlbumTypeDto,
@@ -7,7 +8,7 @@ import type {
   TrackArtistRoleDto,
   TrackDto,
 } from '@volna/shared';
-import { coverUrl, streamUrl } from '../lib/urls.js';
+import { coverThumbUrl, coverUrl, streamUrl } from '../lib/urls.js';
 import { albumVisible, artistVisible, select, trackVisible } from './catalog-sql.js';
 
 /**
@@ -33,10 +34,14 @@ interface TrackRow {
   license: string | null;
   attribution: string | null;
   source: ContentSourceDto;
+  source_url: string | null;
   play_count: number;
   album_id: number | null;
   album_title: string | null;
   album_cover_key: string | null;
+  album_cover_thumb_key: string | null;
+  album_cover_url_external: string | null;
+  album_cover_thumb_url_external: string | null;
   /** альбом виден по правилам каталога (иначе `GET /albums/:id` отвечает 404) */
   album_visible: boolean;
 }
@@ -81,8 +86,11 @@ export async function loadTracks(ids: number[]): Promise<TrackDto[]> {
 
   const [tracks, artists, genres] = await Promise.all([
     select<TrackRow>(
-      `SELECT t.id, t.title, t.duration_sec, t.track_number, t.license, t.attribution, t.source,
+      `SELECT t.id, t.title, t.duration_sec, t.track_number, t.license, t.attribution, t.source, t.source_url,
               t.play_count, al.id AS album_id, al.title AS album_title, al.cover_key AS album_cover_key,
+              al.cover_thumb_key AS album_cover_thumb_key,
+              al.cover_url_external AS album_cover_url_external,
+              al.cover_thumb_url_external AS album_cover_thumb_url_external,
               (al.id IS NOT NULL AND aar.id IS NOT NULL AND ${albumVisible('al', 'aar')}) AS album_visible
          FROM tracks t
          LEFT JOIN albums al ON al.id = t.album_id
@@ -113,7 +121,14 @@ export async function loadTracks(ids: number[]): Promise<TrackDto[]> {
 
   const dtos = tracks.map((row): TrackDto => {
     const showAlbum = row.album_visible && row.album_id !== null;
-    const cover = showAlbum ? coverUrl(row.album_cover_key) : null;
+    const cover = showAlbum
+      ? (coverUrl(row.album_cover_key) ?? row.album_cover_url_external)
+      : null;
+    const thumb = showAlbum
+      ? (coverThumbUrl(row.album_cover_thumb_key, row.album_cover_key) ??
+        row.album_cover_thumb_url_external ??
+        row.album_cover_url_external)
+      : null;
     return {
       id: row.id,
       title: row.title,
@@ -126,14 +141,24 @@ export async function loadTracks(ids: number[]): Promise<TrackDto[]> {
         role: a.role,
       })),
       ...(showAlbum && {
-        album: { id: row.album_id!, title: row.album_title ?? '', coverUrl: cover },
+        album: {
+          id: row.album_id!,
+          title: row.album_title ?? '',
+          coverUrl: cover,
+          coverThumbUrl: thumb,
+        },
       }),
-      genres: (genresByTrack.get(row.id) ?? []).map((g) => ({ slug: g.slug, name: g.name })),
+      genres: (genresByTrack.get(row.id) ?? []).map((g) => ({
+        slug: g.slug,
+        name: genreNameRu(g.slug, g.name),
+      })),
       coverUrl: cover,
+      coverThumbUrl: thumb,
       ...(row.license !== null && { license: row.license }),
       ...(licenseUrlFor(row.license) && { licenseUrl: licenseUrlFor(row.license) }),
       ...(row.attribution !== null && { attribution: row.attribution }),
       source: row.source,
+      ...(row.source_url !== null && { sourceUrl: row.source_url }),
       playCount: row.play_count,
       streamUrl: streamUrl(row.id),
     };
@@ -145,6 +170,9 @@ interface AlbumRow {
   id: number;
   title: string;
   cover_key: string | null;
+  cover_url_external: string | null;
+  cover_thumb_url_external: string | null;
+  cover_thumb_key: string | null;
   release_date: string | null;
   type: AlbumTypeDto;
   track_count: number;
@@ -157,7 +185,8 @@ interface AlbumRow {
 export async function loadAlbums(ids: number[]): Promise<AlbumDto[]> {
   if (ids.length === 0) return [];
   const rows = await select<AlbumRow>(
-    `SELECT al.id, al.title, al.cover_key, to_char(al.release_date, 'YYYY-MM-DD') AS release_date,
+    `SELECT al.id, al.title, al.cover_key, al.cover_thumb_key, al.cover_url_external,
+            al.cover_thumb_url_external, to_char(al.release_date, 'YYYY-MM-DD') AS release_date,
             al.type, ar.id AS artist_id, ar.name AS artist_name, ar.slug AS artist_slug,
             (SELECT count(*)::int FROM tracks t WHERE t.album_id = al.id AND ${trackVisible('t')})
               AS track_count,
@@ -172,7 +201,11 @@ export async function loadAlbums(ids: number[]): Promise<AlbumDto[]> {
   const dtos = rows.map((row): AlbumDto => ({
     id: row.id,
     title: row.title,
-    coverUrl: coverUrl(row.cover_key),
+    coverUrl: coverUrl(row.cover_key) ?? row.cover_url_external,
+    coverThumbUrl:
+      coverThumbUrl(row.cover_thumb_key, row.cover_key) ??
+      row.cover_thumb_url_external ??
+      row.cover_url_external,
     releaseDate: row.release_date,
     type: row.type,
     trackCount: row.track_count,
@@ -189,6 +222,9 @@ interface ArtistRow {
   slug: string;
   bio: string | null;
   avatar_url: string | null;
+  /** обложка последнего видимого альбома: запасной вариант, если нет фото артиста */
+  fallback_cover_key: string | null;
+  fallback_cover_url_external: string | null;
   track_count: number;
 }
 
@@ -200,6 +236,14 @@ export async function loadArtists(ids: number[], requireTracks = true): Promise<
   if (ids.length === 0) return [];
   const rows = await select<ArtistRow>(
     `SELECT ar.id, ar.name, ar.slug, ar.bio, ar.avatar_url,
+            (SELECT fal.cover_key FROM albums fal
+              WHERE fal.artist_id = ar.id AND fal.cover_key IS NOT NULL
+                AND ${albumVisible('fal', 'ar')}
+              ORDER BY fal.release_date DESC NULLS LAST, fal.id DESC LIMIT 1) AS fallback_cover_key,
+            (SELECT fal.cover_url_external FROM albums fal
+              WHERE fal.artist_id = ar.id AND fal.cover_url_external IS NOT NULL
+                AND ${albumVisible('fal', 'ar')}
+              ORDER BY fal.release_date DESC NULLS LAST, fal.id DESC LIMIT 1) AS fallback_cover_url_external,
             (SELECT count(*)::int
                FROM track_artists ta JOIN tracks t ON t.id = ta.track_id
               WHERE ta.artist_id = ar.id AND ${trackVisible('t')}) AS track_count
@@ -212,7 +256,10 @@ export async function loadArtists(ids: number[], requireTracks = true): Promise<
     name: row.name,
     slug: row.slug,
     bio: row.bio,
-    avatarUrl: row.avatar_url,
+    avatarUrl:
+      row.avatar_url ??
+      coverUrl(row.fallback_cover_key) ??
+      row.fallback_cover_url_external,
     trackCount: row.track_count,
   }));
   return inOrder(ids, dtos);
@@ -227,8 +274,15 @@ interface GenreRow {
 
 export type GenreOrder = 'name' | 'popular';
 
-/** Жанры с видимыми треками и их количеством. */
-export async function loadGenres(order: GenreOrder, limit?: number): Promise<GenreDto[]> {
+/**
+ * Жанры с видимыми треками и их количеством. По умолчанию жанры с числом треков меньше
+ * GENRE_MIN_TRACKS скрыты (`minTracks: 1` показывает все). Названия - русские (справочник shared).
+ */
+export async function loadGenres(
+  order: GenreOrder,
+  limit?: number,
+  minTracks: number = GENRE_MIN_TRACKS,
+): Promise<GenreDto[]> {
   const orderBy =
     order === 'popular'
       ? 'track_count DESC, lower(g.name) ASC, g.id ASC'
@@ -239,14 +293,23 @@ export async function loadGenres(order: GenreOrder, limit?: number): Promise<Gen
        JOIN track_genres tg ON tg.genre_id = g.id
        JOIN tracks t ON t.id = tg.track_id AND ${trackVisible('t')}
       GROUP BY g.id
+     HAVING count(t.id) >= :minTracks
       ORDER BY ${orderBy}
       ${limit ? 'LIMIT :limit' : ''}`,
-    { limit },
+    { limit, minTracks },
   );
-  return rows.map((row) => ({
+  const genres = rows.map((row) => ({
     id: row.id,
     slug: row.slug,
-    name: row.name,
+    name: genreNameRu(row.slug, row.name),
     trackCount: row.track_count,
   }));
+  // порядок по русскому названию (в БД оно могло остаться английским)
+  if (order === 'name') {
+    genres.sort(
+      (a, b) =>
+        a.name.toLowerCase().localeCompare(b.name.toLowerCase(), 'ru') || a.id - b.id,
+    );
+  }
+  return genres;
 }

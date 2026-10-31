@@ -58,14 +58,33 @@ function isVector(url: string): boolean {
   return /^data:image\/svg/i.test(url) || /\.svg(\?|#|$)/i.test(url);
 }
 
+/**
+ * Только свои картинки (`/media/...`, тот же origin): без CORS-режима запрос совпадает с запросом
+ * тега `<img>` и берётся из кэша, поэтому обложка не грузится дважды. Чужие источники без CORS всё
+ * равно «портят» canvas - для них цвет не считаем и ничего не запрашиваем.
+ */
+export function isSameOrigin(url: string): boolean {
+  if (url.startsWith('//')) return false;
+  if (url.startsWith('/')) return true;
+  try {
+    return new URL(url, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 function compute(url: string): Promise<string | null> {
   return new Promise((resolve) => {
-    if (typeof document === 'undefined' || typeof Image === 'undefined' || isVector(url)) {
+    if (
+      typeof document === 'undefined' ||
+      typeof Image === 'undefined' ||
+      isVector(url) ||
+      !isSameOrigin(url)
+    ) {
       resolve(null);
       return;
     }
     const img = new Image();
-    img.crossOrigin = 'anonymous';
     img.decoding = 'async';
     img.onload = () => {
       try {

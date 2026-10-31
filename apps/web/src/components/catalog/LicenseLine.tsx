@@ -4,12 +4,31 @@ import { licenseUrl } from '../../lib/license';
 export function LicenseLine({
   artist,
   license,
+  source,
+  sourceUrl,
   className = '',
 }: {
   artist: string;
   license: string | undefined;
+  /** Источник трека: у Audius вместо CC-лицензии показываем «Powered by Audius». */
+  source?: string | undefined;
+  sourceUrl?: string | undefined;
   className?: string;
 }) {
+  if (source === 'audius') {
+    return (
+      <p className={`license-line ${className}`.trim()}>
+        {artist} ·{' '}
+        {sourceUrl ? (
+          <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
+            Powered by Audius
+          </a>
+        ) : (
+          'Powered by Audius'
+        )}
+      </p>
+    );
+  }
   if (!license) return null;
   const url = licenseUrl(license);
   return (

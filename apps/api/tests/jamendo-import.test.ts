@@ -123,7 +123,8 @@ describe('importJamendo: основной сценарий', () => {
       failed: 0,
       audioCopied: 0,
     });
-    expect(report.requests).toBe(2);
+    // 2 страницы треков + 1 пачка фото артистов
+    expect(report.requests).toBe(3);
 
     const tracks = await Track.findAll({
       where: { source: 'jamendo' },
@@ -328,15 +329,16 @@ describe('importJamendo: лимит и страницы', () => {
     const web = fakeWeb({ 0: page1(), 8: page2() });
     const report = await runImport(web, { limit: 2 });
     expect(report.imported).toBe(2);
-    expect(report.requests).toBe(1);
-    expect(web.calls.filter((c) => c.includes('/v3.0/'))).toHaveLength(1);
+    expect(report.requests).toBe(2); // страница треков + фото артистов
+    expect(web.calls.filter((c) => c.includes('/v3.0/tracks'))).toHaveLength(1);
     expect(await Track.count()).toBe(2);
   });
 
   it('несколько жанров обходятся по очереди', async () => {
     const web = fakeWeb({ 0: page1() });
     const report = await runImport(web, { genres: ['rock', 'hip-hop'], limit: 3, pageSize: 8 });
-    expect(report.requests).toBe(2);
+    // по странице на жанр + одна пачка фото артистов
+    expect(report.requests).toBe(3);
     // второй жанр получает те же треки: дубликатов нет, они считаются обновлёнными
     expect(report.imported).toBe(3);
     expect(report.updated).toBe(3);

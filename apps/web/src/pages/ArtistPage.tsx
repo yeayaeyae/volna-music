@@ -19,6 +19,9 @@ import { usePageTitle } from '../lib/usePageTitle';
 const noRetryOnClientError = (count: number, error: unknown) =>
   !(error instanceof ApiRequestError && error.status < 500) && count < 1;
 
+/** Счётчик подписчиков показываем, только когда он что-то говорит (0 и 3 выглядят пусто). */
+export const FOLLOWERS_MIN_SHOWN = 10;
+
 export function ArtistPage() {
   const { slug = '' } = useParams();
   // «Показать все» подгружает полный список через GET /tracks?artist=<slug>; до нажатия обходимся topTracks
@@ -59,13 +62,19 @@ export function ArtistPage() {
   return (
     <article className="entity">
       <PageHero coverUrl={a.avatarUrl} className="hero--artist">
-        <ArtistAvatar artist={a} className="artist-avatar--hero" />
+        <ArtistAvatar artist={a} className="artist-avatar--hero" eager />
         <div className="entity__info">
           <p className="entity__kind">Артист</p>
           <h1>{a.name}</h1>
           <p className="muted entity__meta">
-            <span>{countLabel(a.followersCount, ['подписчик', 'подписчика', 'подписчиков'])}</span>
-            {' · '}
+            {a.followersCount >= FOLLOWERS_MIN_SHOWN && (
+              <>
+                <span>
+                  {countLabel(a.followersCount, ['подписчик', 'подписчика', 'подписчиков'])}
+                </span>
+                {' · '}
+              </>
+            )}
             <span>{countLabel(a.trackCount, ['трек', 'трека', 'треков'])}</span>
           </p>
           {a.bio && <p className="entity__bio">{a.bio}</p>}

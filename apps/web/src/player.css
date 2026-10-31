@@ -307,7 +307,9 @@
   flex-direction: column;
   gap: 12px;
   max-height: 100%;
-  padding: 16px 18px 18px;
+  padding: 14px 18px 16px;
+  /* тултипы ползунков не должны давать прокрутку: по горизонтали обрезаем, тултип к тому же прижат внутрь */
+  overflow-x: hidden;
   overflow-y: auto;
   animation: island-card-in var(--t-island) var(--spring) 90ms both;
   transition:

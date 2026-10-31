@@ -50,11 +50,15 @@ test.describe('360x740: навигация и плеер', () => {
     page,
   }) => {
     await page.goto('/');
+    // остров появляется при первом запуске трека: для проверки раскладки включаем локальный файл
+    await addTracks(page);
+    await page.getByRole('button', { name: /Воспроизвести: Mobile One/ }).click();
+    await expect(page.locator('.mini-player')).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Основная навигация' });
     await expect(nav).toBeVisible();
     const links = nav.getByRole('link');
     await expect(links).toHaveCount(5);
-    for (const name of ['Главная', 'Поиск', 'Коллекция', 'Мои файлы', 'Оформление']) {
+    for (const name of ['Главная', 'Поиск', 'Коллекция', 'Мои файлы', 'Перенос']) {
       await expect(nav.getByRole('link', { name })).toBeVisible();
     }
 
@@ -71,7 +75,11 @@ test.describe('360x740: навигация и плеер', () => {
   test('нижняя навигация остаётся на месте при прокрутке; последний элемент страницы не скрыт под панелями', async ({
     page,
   }) => {
-    await page.goto('/settings');
+    await addTracks(page);
+    await page.getByRole('button', { name: /Воспроизвести: Mobile One/ }).click();
+    // «Оформление» теперь под шестерёнкой в шапке; переход клиентский, плеер не пересоздаётся
+    await page.locator('.topbar').getByRole('link', { name: 'Оформление' }).click();
+    await expect(page.getByRole('heading', { name: 'Оформление' })).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const navBox = await box(page, '.sidebar');
     const vh = page.viewportSize()!.height;
@@ -82,8 +90,8 @@ test.describe('360x740: навигация и плеер', () => {
     const last = await box(page, 'button:has-text("Сбросить")');
     expect(
       last.y + last.height,
-      'кнопка «Сбросить» перекрыта нижней навигацией',
-    ).toBeLessThanOrEqual(navBox.y + 1);
+      'кнопка «Сбросить» перекрыта нижней навигацией или островом',
+    ).toBeLessThanOrEqual(Math.min(navBox.y, playerBox.y) + 1);
   });
 
   test('цели нажатия в навигации и мини-плеере не меньше 44 px', async ({ page }) => {
@@ -258,13 +266,13 @@ test.describe('360x740: навигация и плеер', () => {
     await expect(opener).toBeFocused();
   });
 
-  test('полноэкранный плеер без трека: понятный текст, управление отключено', async ({ page }) => {
+  test('пока ничего не играло, остров скрыт; после запуска трека появляется', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /Развернуть плеер: Ничего не играет/ }).click();
-    await page.getByRole('button', { name: 'Во весь экран' }).click();
-    const full = page.getByRole('dialog', { name: 'Плеер' });
-    await expect(full.getByText('Ничего не играет')).toBeVisible();
-    await expect(full.getByRole('button', { name: 'Воспроизвести' })).toBeDisabled();
+    await expect(page.locator('.mini-player')).toHaveCount(0);
+    await expect(page.getByText('Ничего не играет')).toHaveCount(0);
+    await addTracks(page);
+    await page.getByRole('button', { name: /Воспроизвести: Mobile One/ }).click();
+    await expect(page.locator('.mini-player')).toBeVisible();
   });
 });
 

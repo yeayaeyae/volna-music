@@ -58,7 +58,12 @@ function Slide({
       aria-hidden={!active || undefined}
       inert={!active}
     >
-      <Cover url={track.coverUrl ?? undefined} className="feature__cover" />
+      <Cover
+        url={track.coverUrl ?? undefined}
+        className="feature__cover"
+        size={600}
+        eager={index === 0}
+      />
       <div className="feature__body">
         <p className="entity__kind">
           <Sparkles size={14} aria-hidden="true" /> Новинка
@@ -159,7 +164,7 @@ export function FeaturedCarousel({ tracks }: { tracks: TrackDto[] }) {
         <div className="carousel__controls">
           <button
             type="button"
-            className="icon-btn icon-btn--sm"
+            className="icon-btn icon-btn--sm carousel__step"
             aria-label="Предыдущая новинка"
             onClick={() => go(current - 1)}
           >
@@ -179,7 +184,7 @@ export function FeaturedCarousel({ tracks }: { tracks: TrackDto[] }) {
           </div>
           <button
             type="button"
-            className="icon-btn icon-btn--sm"
+            className="icon-btn icon-btn--sm carousel__step"
             aria-label="Следующая новинка"
             onClick={() => go(current + 1)}
           >

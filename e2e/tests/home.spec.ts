@@ -22,7 +22,7 @@ test.describe('главная', () => {
       ['Поиск', /\/search$/, 'Поиск'],
       ['Коллекция', /\/collection$/, /Моя коллекция/],
       ['Мои файлы', /\/local$/, 'Мои файлы'],
-      ['Оформление', /\/settings$/, 'Оформление'],
+      ['Перенос', /\/import$/, 'Перенос музыки'],
       ['Главная', /\/$/, 'Главная'],
     ] as const) {
       await nav.getByRole('link', { name }).click();
@@ -62,16 +62,50 @@ test.describe('главная', () => {
     await expect(page.getByText('API недоступен')).toHaveCount(0);
   });
 
-  test('на главной нет блока состояния сервиса, а в подвале есть ссылка на /status', async ({
+  test('на главной нет блока и индикатора «Сервис работает»; /status по-прежнему открывается', async ({
     page,
   }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Состояние сервиса' })).toHaveCount(0);
-    const link = page.locator('.site-footer__status');
-    await expect(link).toBeVisible();
-    await link.click();
-    await expect(page).toHaveURL(/\/status$/);
+    await expect(page.getByText('Сервис работает')).toHaveCount(0);
+    await expect(page.locator('.service-alert')).toHaveCount(0);
+    await page.goto('/status');
     await expect(page.getByRole('heading', { name: 'Состояние сервиса' })).toBeVisible();
+  });
+
+  test('гость с признаком «сессии нет» не вызывает POST /api/auth/refresh и не получает 401', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem('volna:had-session', '0'));
+    const refresh: string[] = [];
+    const unauthorized: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/api/auth/refresh')) refresh.push(r.url());
+    });
+    page.on('response', (r) => {
+      if (r.status() === 401) unauthorized.push(r.url());
+    });
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: 'Войти' })).toBeVisible();
+    expect(refresh).toEqual([]);
+    expect(unauthorized).toEqual([]);
+  });
+
+  test('кнопка «Войти» в шапке скрыта на /login, виден «Оформление» (шестерёнка) для гостя', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: /Вход/ })).toBeVisible();
+    await expect(page.locator('.topbar').getByRole('link', { name: 'Войти' })).toHaveCount(0);
+    await expect(page.locator('.topbar').getByRole('link', { name: 'Оформление' })).toBeVisible();
+  });
+
+  test('пустой остров скрыт, а у контента нет лишних анимаций появления у списков', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('.mini-player')).toHaveCount(0);
+    await expect(page.getByText('Ничего не играет')).toHaveCount(0);
   });
 
   test('если API действительно недоступен, главная сообщает об этом, а остальное приложение работает', async ({

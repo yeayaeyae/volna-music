@@ -6,9 +6,10 @@ import { ArtistPage } from './pages/ArtistPage';
 import { CollectionPage } from './pages/CollectionPage';
 import { GenrePage } from './pages/GenrePage';
 import { HomePage } from './pages/HomePage';
+import { ImportPage } from './pages/ImportPage';
 import { LocalPage } from './pages/LocalPage';
 import { LoginPage } from './pages/LoginPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { PlaylistPage } from './pages/PlaylistPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SearchPage } from './pages/SearchPage';
@@ -29,6 +30,7 @@ export function App() {
         <Route path="status" element={<StatusPage />} />
         <Route path="collection" element={<CollectionPage />} />
         <Route path="local" element={<LocalPage />} />
+        <Route path="import" element={<ImportPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route
           path="login"
@@ -47,7 +49,7 @@ export function App() {
           }
         />
         <Route path="auth/yandex/callback" element={<YandexCallbackPage />} />
-        <Route path="*" element={<PlaceholderPage title="Страница не найдена" />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );

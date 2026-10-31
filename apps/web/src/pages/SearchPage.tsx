@@ -18,6 +18,7 @@ import { CatalogTrackList } from '../components/catalog/CatalogTrackList';
 import { QueryError, Skeleton } from '../components/catalog/QueryState';
 import { Shelf, ShelfItem } from '../components/catalog/Shelf';
 import { usePageTitle } from '../lib/usePageTitle';
+import { thumbOf } from '../lib/thumb';
 
 /** Пауза после последнего нажатия клавиши, после которой запрос попадает в адресную строку и уходит на сервер. */
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -72,7 +73,7 @@ function BestResult({ best }: { best: Best }) {
       </h2>
       <div className="best__card">
         <Link to={`/album/${al.id}`} className="best__link">
-          <Cover url={al.coverUrl ?? undefined} className="best__art" />
+          <Cover url={thumbOf(al)} className="best__art" />
           <span className="best__name">{al.title}</span>
           <span className="best__kind">Альбом · {al.artist.name}</span>
         </Link>
@@ -113,7 +114,7 @@ function GenreBrowse() {
         {list.map((g, i) => {
           const urls = [
             ...new Set(
-              (covers[i]?.data?.items ?? []).map((t) => t.coverUrl).filter((u): u is string => !!u),
+              (covers[i]?.data?.items ?? []).map((t) => thumbOf(t)).filter((u): u is string => !!u),
             ),
           ];
           return (
@@ -174,6 +175,10 @@ export function SearchPage() {
   const tracks = data?.tracks ?? [];
   const albums = data?.albums ?? [];
   const artists = data?.artists ?? [];
+  // артист из «Лучшего результата» в блоке «Артисты» не повторяется
+  const best = data ? pickBest(query, artists, albums) : null;
+  const otherArtists =
+    best?.kind === 'artist' ? artists.filter((a) => a.id !== best.artist.id) : artists;
   const found = tracks.length + albums.length + artists.length;
   const badMessage = tooLong
     ? `Запрос не длиннее ${SEARCH_MAX_QUERY_LENGTH} символов`
@@ -253,10 +258,7 @@ export function SearchPage() {
             </div>
           )}
 
-          {(() => {
-            const best = pickBest(query, artists, albums);
-            return best ? <BestResult best={best} /> : null;
-          })()}
+          {best && <BestResult best={best} />}
 
           {tracks.length > 0 && (
             <section aria-labelledby="search-tracks">
@@ -277,9 +279,9 @@ export function SearchPage() {
             </Shelf>
           )}
 
-          {artists.length > 0 && (
+          {otherArtists.length > 0 && (
             <Shelf title="Артисты">
-              {artists.map((a) => (
+              {otherArtists.map((a) => (
                 <ShelfItem key={a.id}>
                   <ArtistCard artist={a} />
                 </ShelfItem>

@@ -10,6 +10,8 @@ export interface RateLimitConfig {
   refreshMax: number;
   /** гостевые stream-url: на IP за окно */
   guestStreamMax: number;
+  /** import/parse, link, match: на пользователя, общий счётчик */
+  importMax: number;
 }
 
 export const defaultRateLimitConfig = (): RateLimitConfig => ({
@@ -17,15 +19,18 @@ export const defaultRateLimitConfig = (): RateLimitConfig => ({
   authMax: env.RATE_LIMIT_AUTH_MAX,
   refreshMax: env.RATE_LIMIT_REFRESH_MAX,
   guestStreamMax: env.RATE_LIMIT_GUEST_STREAM_MAX,
+  importMax: env.RATE_LIMIT_IMPORT_MAX,
 });
 
 function limiter(
   limit: number,
   windowMs: number,
   skip?: (req: Request) => boolean,
+  keyGenerator?: (req: Request) => string,
 ): RequestHandler {
   return rateLimit({
     ...(skip ? { skip } : {}),
+    ...(keyGenerator ? { keyGenerator } : {}),
     windowMs,
     limit,
     standardHeaders: false,
@@ -51,6 +56,13 @@ export function createAuthLimiters(config: RateLimitConfig) {
       config.guestStreamMax,
       config.windowMs,
       (req) => req.get('authorization') !== undefined,
+    ),
+    // ставится после requireAuth: ключ - пользователь (за общим NAT лимит не делится между людьми)
+    importLimiter: limiter(
+      config.importMax,
+      config.windowMs,
+      undefined,
+      (req) => `user:${req.user?.id ?? 'anonymous'}`,
     ),
   };
 }

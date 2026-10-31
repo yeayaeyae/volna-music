@@ -145,8 +145,9 @@ describe('Моя коллекция', () => {
     expect(playlistsTab).toHaveAttribute('aria-selected', 'true');
     expect(playlistsTab).toHaveFocus();
     expect(screen.getByTestId('location')).toHaveTextContent('/collection?tab=playlists');
-    const link = await screen.findByRole('link', { name: 'Для бега' });
-    expect(link).toHaveAttribute('href', '/playlist/7');
+    // ссылка есть и в списке страницы, и в блоке «Мои плейлисты» сайдбара
+    const links = await screen.findAllByRole('link', { name: 'Для бега' });
+    for (const link of links) expect(link).toHaveAttribute('href', '/playlist/7');
 
     fireEvent.keyDown(playlistsTab, { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: 'История' })).toHaveAttribute('aria-selected', 'true');

@@ -5,7 +5,7 @@ import cookieParser from 'cookie-parser';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { redactUrl } from './media/redact.js';
-import { settingsBodyParser } from './middleware/body.js';
+import { importBodyParser, settingsBodyParser } from './middleware/body.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import {
   createAuthLimiters,
@@ -14,7 +14,9 @@ import {
 } from './middleware/rate-limit.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createCatalogRouter } from './routes/catalog.js';
+import { configRouter } from './routes/config.js';
 import { healthRouter } from './routes/health.js';
+import { createImportRouter } from './routes/import.js';
 import { meRouter } from './routes/me.js';
 import { createMediaRouter } from './routes/media.js';
 import { createPlaylistsRouter } from './routes/playlists.js';
@@ -85,7 +87,7 @@ export function createApp(options: AppOptions = {}) {
 
   // Лимиты частоты - до разбора тела: считаются все запросы (в т.ч. с битым JSON),
   // а тяжёлые тела не разбираются после исчерпания лимита.
-  const { authLimiter, refreshLimiter, guestStreamLimiter } = createAuthLimiters({
+  const { authLimiter, refreshLimiter, guestStreamLimiter, importLimiter } = createAuthLimiters({
     ...defaultRateLimitConfig(),
     ...options.rateLimit,
   });
@@ -96,10 +98,13 @@ export function createApp(options: AppOptions = {}) {
   // тело настроек - не более 4 КБ (по сырому телу), превышение -> 400 VALIDATION_ERROR;
   // уже разобранное тело повторно глобальным парсером не читается
   app.use('/api/me/settings', settingsBodyParser);
+  app.use('/api/import', importBodyParser);
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
   app.use('/api/health', healthRouter);
+  app.use('/api/config', configRouter);
+  app.use('/api/import', createImportRouter(importLimiter));
   app.use('/api/auth', createAuthRouter());
   app.use('/api/me', meRouter);
   app.use('/api/playlists', createPlaylistsRouter());
@@ -108,7 +113,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/media', createMediaRouter());
 
   // «всё в одном»: фронт после /api и /media, чтобы неизвестный /api/* оставался JSON-404
-  if (serveWeb) mountWeb(app, webDistDir);
+  if (serveWeb) mountWeb(app, webDistDir, { origin: env.WEB_ORIGIN });
 
   app.use(notFound);
   app.use(errorHandler);

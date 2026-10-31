@@ -38,13 +38,14 @@ afterEach(() => {
 const capsule = () => screen.getByRole('button', { name: /Развернуть плеер/ });
 
 describe('MiniPlayer (остров)', () => {
-  it('без трека: подсказка и отключённые кнопки с aria-label', () => {
+  it('без трека: остров скрыт полностью, появляется при первом запуске трека', () => {
     render(<Harness />);
-    expect(screen.getByText('Ничего не играет')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Воспроизвести' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Следующий трек' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Предыдущий трек' })).toBeDisabled();
+    expect(screen.queryByRole('contentinfo', { name: 'Плеер' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Ничего не играет')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Воспроизвести' })).not.toBeInTheDocument();
+    act(() => usePlayerStore.setState({ queue: [track], index: 0 }));
     expect(screen.getByRole('contentinfo', { name: 'Плеер' })).toBeInTheDocument();
+    expect(screen.getByText('Песня')).toBeInTheDocument();
   });
 
   it('показывает текущий трек, пробел переключает play/pause', () => {

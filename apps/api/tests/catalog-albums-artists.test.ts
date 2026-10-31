@@ -209,6 +209,7 @@ describe('GET /api/albums', () => {
       id: album.id,
       title: 'X',
       coverUrl: null,
+      coverThumbUrl: null,
       releaseDate: '2024-02-29',
       type: 'album',
       trackCount: 1,
@@ -424,7 +425,7 @@ describe('GET /api/genres', () => {
     await makeTrack({ artist: gone, genres: [hidden] });
     await gone.destroy();
 
-    const res = await get('/api/genres');
+    const res = await get('/api/genres?all=1');
 
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('public, max-age=60');
@@ -433,6 +434,13 @@ describe('GET /api/genres', () => {
       { id: rock.id, slug: 'rock', name: 'Рок', trackCount: 4 },
     ]);
     expect(res.body.meta).toEqual({ total: 2 });
+
+    // по умолчанию жанры, где меньше 3 видимых треков, скрыты
+    const byDefault = await get('/api/genres');
+    expect(byDefault.body.data).toEqual([
+      { id: rock.id, slug: 'rock', name: 'Рок', trackCount: 4 },
+    ]);
+    expect(byDefault.body.meta).toEqual({ total: 1 });
   });
 
   it('пустая БД - пустой список', async () => {
@@ -446,6 +454,7 @@ describe('GET /api/genres', () => {
     const rock = await makeGenre('Рок', 'rock');
     const artist = await makeArtist();
     await makeManyTracks(5, artist);
+    await makeTrack({ artist, genres: [rock] });
     await makeTrack({ artist, genres: [rock] });
     await makeTrack({ artist, genres: [rock] });
 

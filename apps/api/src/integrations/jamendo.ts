@@ -187,9 +187,42 @@ export interface TracksQuery {
   tags?: string;
   /** теги через OR */
   fuzzytags?: string;
+  /** точные id треков (для выборки по id) */
+  ids?: string[];
+  /** название трека (`name`) */
+  name?: string;
+  /** имя артиста (`artist_name`) */
+  artistName?: string;
+  /** свободный поиск (`search`) */
+  search?: string;
+  /** id артистов Jamendo (`artist_id`) */
+  artistIds?: string[];
   limit: number;
   offset: number;
   order?: string;
+  /** размер картинки: 25…600 (по умолчанию 500) */
+  imageSize?: number;
+  /** список include через пробел; '' - без include (по умолчанию musicinfo licenses lyrics) */
+  include?: string;
+}
+
+/** Запись с картинкой (артист, альбом, трек): id и URL картинки. */
+export interface JamendoImageRecord {
+  id: string;
+  image: string;
+}
+
+const imageRecordSchema = z.object({
+  id: text,
+  image: text,
+  album_image: text,
+});
+
+/** Разбор элемента `/artists`, `/albums` или `/tracks`: id и картинка (для треков - album_image как запасная). */
+export function parseJamendoImageRecord(raw: unknown): JamendoImageRecord | null {
+  const parsed = imageRecordSchema.safeParse(raw);
+  if (!parsed.success || !parsed.data.id) return null;
+  return { id: parsed.data.id, image: parsed.data.image || parsed.data.album_image };
 }
 
 export interface TracksPage {
@@ -249,15 +282,59 @@ export class JamendoClient {
       limit: String(Math.min(Math.max(1, query.limit), JAMENDO_MAX_PAGE_SIZE)),
       offset: String(Math.max(0, query.offset)),
       order: query.order ?? 'popularity_total',
-      include: 'musicinfo licenses lyrics', // URLSearchParams кодирует пробел как «+», так Jamendo ждёт списки
       audioformat: 'mp32',
       audiodlformat: 'mp32',
-      imagesize: '500',
+      imagesize: String(query.imageSize ?? 500),
     });
+    // URLSearchParams кодирует пробел как «+», так Jamendo ждёт списки
+    const include = query.include ?? 'musicinfo licenses lyrics';
+    if (include !== '') params.set('include', include);
     if (query.tags) params.set('tags', query.tags);
     if (query.fuzzytags) params.set('fuzzytags', query.fuzzytags);
+    if (query.ids && query.ids.length > 0) params.set('id', query.ids.join(' '));
+    if (query.name) params.set('name', query.name);
+    if (query.artistName) params.set('artist_name', query.artistName);
+    if (query.search) params.set('search', query.search);
+    if (query.artistIds && query.artistIds.length > 0) {
+      params.set('artist_id', query.artistIds.join(' '));
+    }
 
-    const body = await this.request('/tracks/', params);
+    return this.page(await this.request('/tracks/', params));
+  }
+
+  /** Артисты по id (`/artists`): картинка в поле image нужного размера. */
+  async getArtists(ids: string[], imageSize = 300): Promise<unknown[]> {
+    return this.byIds('/artists/', ids, imageSize);
+  }
+
+  /** Поиск артистов по имени (`/artists?namesearch=`). */
+  async searchArtists(name: string, limit = 5, imageSize = 300): Promise<unknown[]> {
+    const params = new URLSearchParams({
+      format: 'json',
+      limit: String(Math.min(Math.max(1, limit), JAMENDO_MAX_PAGE_SIZE)),
+      imagesize: String(imageSize),
+      namesearch: name,
+    });
+    return this.page(await this.request('/artists/', params)).results;
+  }
+
+  /** Альбомы по id (`/albums`). */
+  async getAlbums(ids: string[], imageSize = 200): Promise<unknown[]> {
+    return this.byIds('/albums/', ids, imageSize);
+  }
+
+  private async byIds(path: string, ids: string[], imageSize: number): Promise<unknown[]> {
+    if (ids.length === 0) return [];
+    const params = new URLSearchParams({
+      format: 'json',
+      limit: String(Math.min(ids.length, JAMENDO_MAX_PAGE_SIZE)),
+      imagesize: String(imageSize),
+      id: ids.join(' '),
+    });
+    return this.page(await this.request(path, params)).results;
+  }
+
+  private page(body: Record<string, unknown>): TracksPage {
     const results = Array.isArray(body.results) ? (body.results as unknown[]) : [];
     const headers = (body.headers ?? {}) as { results_count?: unknown };
     return { results, resultsCount: Number(headers.results_count ?? results.length) };

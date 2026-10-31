@@ -50,6 +50,15 @@ services:
       # --- импорт ~200 CC-треков Jamendo (популярные + 12 жанров) при старте (по желанию; пусто - пропускается) ---
       - key: JAMENDO_CLIENT_ID
         sync: false
+      # --- Jamendo заморожен (импортированное остаётся); Audius - основной источник новых треков ---
+      - key: JAMENDO_LIVE
+        value: '0'
+      - key: JAMENDO_AUTOIMPORT
+        value: '0'
+      - key: AUDIUS_IMPORT
+        value: '1'
+      - key: AUDIUS_LIVE
+        value: '1'
       # --- первый администратор (по желанию; пустые - сид пропускается) ---
       - key: ADMIN_EMAIL
         sync: false

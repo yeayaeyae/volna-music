@@ -55,7 +55,7 @@ describe('видимость: обходные пути', () => {
       albums: [],
       artists: [],
     });
-    const genres = (await get('/api/genres')).body;
+    const genres = (await get('/api/genres?all=1')).body;
     expect(genres.data).toHaveLength(1);
     expect(genres.data[0].trackCount).toBe(1);
     const rockTracks = (await get('/api/genres/rock/tracks')).body;

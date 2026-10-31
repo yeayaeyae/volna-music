@@ -1,9 +1,10 @@
-import { Menu, PanelLeft } from 'lucide-react';
+import { Menu, PanelLeft, Settings } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation } from 'react-router';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useNavigationSettled } from '../lib/viewTransition';
 import { useMediaSession } from '../player/useMediaSession';
+import { selectCurrentTrack, usePlayerStore } from '../player/playerStore';
 import { usePlayerHotkeys } from '../player/usePlayerHotkeys';
 import { ToastHost } from '../toast/ToastHost';
 import { AccountMenu } from './AccountMenu';
@@ -23,6 +24,8 @@ export function Layout() {
   useNavigationSettled();
 
   const { pathname } = useLocation();
+  // пустой плеер скрыт: отступ под остров нужен контенту только когда он есть
+  const hasTrack = usePlayerStore((s) => selectCurrentTrack(s) !== undefined);
   const drawerMode = useMediaQuery(DRAWER_QUERY);
   // «свёрнуто» относится к разделу, где панель свернули: в другом разделе она снова развёрнута.
   // Смена query и переходы внутри раздела (/collection → /collection?tab=…) разделом не считаются.
@@ -46,7 +49,7 @@ export function Layout() {
   const Icon = drawerMode ? Menu : PanelLeft;
 
   return (
-    <div className={`app${collapsed && !drawerMode ? ' app--collapsed' : ''}`}>
+    <div className={`app${collapsed && !drawerMode ? ' app--collapsed' : ''}${hasTrack ? ' app--has-player' : ''}`}>
       <div className="app-bg" aria-hidden="true">
         <div className="app-bg__image" />
         <div className="app-bg__glow" />
@@ -71,7 +74,17 @@ export function Layout() {
           <span className="topbar__brand" aria-hidden="true">
             Volna
           </span>
-          <AccountMenu />
+          <div className="topbar__actions">
+            <Link
+              to="/settings"
+              className="icon-btn"
+              aria-label="Оформление"
+              title="Оформление"
+            >
+              <Settings size={22} aria-hidden="true" />
+            </Link>
+            <AccountMenu />
+          </div>
         </header>
         <main className="content">
           <div className="page" key={pathname}>

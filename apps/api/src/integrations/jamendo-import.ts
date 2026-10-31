@@ -1,9 +1,16 @@
-import { Readable } from 'node:stream';
-import type { ReadableStream as WebReadableStream } from 'node:stream/web';
-import { LYRICS_MAX_BYTES } from '@volna/shared';
+import { LYRICS_MAX_BYTES, genreNameRu } from '@volna/shared';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { BUCKETS } from '../media/storage.js';
 import type { Storage } from '../media/storage-types.js';
+import { syncArtistAvatars } from './jamendo-enrich.js';
+import {
+  COVER_EXTENSIONS,
+  MAX_AUDIO_BYTES,
+  MAX_COVER_BYTES,
+  downloadToStorage,
+  isHttpUrl,
+  thumbImageUrl,
+} from './jamendo-files.js';
 import {
   buildAttribution,
   isValidCalendarDate,
@@ -13,10 +20,6 @@ import {
   type JamendoTrack,
 } from './jamendo.js';
 
-/** Максимальный размер скачиваемого mp3 и обложки (защита диска от аномально больших ответов). */
-const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
-const MAX_COVER_BYTES = 10 * 1024 * 1024;
-const DOWNLOAD_TIMEOUT_MS = 120_000;
 const MAX_GENRES_PER_TRACK = 3;
 
 /** Теги Jamendo -> наши slug жанров (прочие теги см. mapGenreTag). */
@@ -84,13 +87,15 @@ export interface ImportReport {
   skippedReasons: SkipReasons;
   audioCopied: number;
   coversCopied: number;
+  /** сохранённые превью обложек */
+  thumbsCopied: number;
+  /** сохранённые фото артистов */
+  avatarsCopied: number;
   /** треки, не сохранённые из-за ошибки (остальные не затронуты) */
   failed: number;
   /** HTTP-запросов к Jamendo API */
   requests: number;
 }
-
-const isHttpUrl = (value: string) => /^https?:\/\//i.test(value);
 
 export function slugify(input: string): string {
   return input
@@ -142,45 +147,6 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-interface Downloaded {
-  key: string;
-  size: number;
-}
-
-/** Скачивает URL потоком прямо в хранилище, в память файл не читается. */
-async function downloadToStorage(options: {
-  fetchImpl: typeof fetch;
-  storage: Storage;
-  url: string;
-  bucket: string;
-  /** ключ по Content-Type ответа; null - тип не подходит */
-  keyFor: (contentType: string) => string | null;
-  maxBytes: number;
-}): Promise<Downloaded> {
-  const response = await options.fetchImpl(options.url, {
-    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-    redirect: 'follow',
-  });
-  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
-  const contentType = (response.headers.get('content-type') ?? '')
-    .split(';')[0]!
-    .trim()
-    .toLowerCase();
-  const key = options.keyFor(contentType);
-  if (!key) throw new Error(`неподходящий Content-Type: ${contentType || 'пусто'}`);
-  const body = Readable.fromWeb(response.body as unknown as WebReadableStream);
-  const { size } = await options.storage.put(options.bucket, key, body, contentType, {
-    maxBytes: options.maxBytes,
-  });
-  return { key, size };
-}
-
-const COVER_EXTENSIONS: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-};
-
 /**
  * Импорт CC-треков Jamendo в каталог. Идемпотентен по (source='jamendo', external_id) у артистов,
  * альбомов и треков; каждый трек сохраняется отдельной транзакцией, поэтому сбой одного трека не
@@ -201,10 +167,14 @@ export async function importJamendo(options: ImportOptions): Promise<ImportRepor
     skippedReasons: { license: 0, noAudio: 0, invalid: 0 },
     audioCopied: 0,
     coversCopied: 0,
+    thumbsCopied: 0,
+    avatarsCopied: 0,
     failed: 0,
     requests: 0,
   };
   const startRequests = client.requests;
+  /** внешние id артистов, сохранённых в этом проходе (для фото) */
+  const touchedArtists = new Set<string>();
 
   if (storage) await storage.init([BUCKETS.audio, BUCKETS.covers]);
 
@@ -261,6 +231,8 @@ export async function importJamendo(options: ImportOptions): Promise<ImportRepor
           else report.updated += 1;
           if (outcome.audioCopied) report.audioCopied += 1;
           if (outcome.coverCopied) report.coversCopied += 1;
+          if (outcome.thumbCopied) report.thumbsCopied += 1;
+          touchedArtists.add(track.artistId);
         } catch (error) {
           report.failed += 1;
           log(
@@ -275,8 +247,76 @@ export async function importJamendo(options: ImportOptions): Promise<ImportRepor
     log(tag === null ? `популярное: принято ${accepted}` : `жанр «${tag}»: принято ${accepted}`);
   }
 
+  // фото артистов пачками (только для затронутых артистов без фото); сбой не отменяет импорт
+  if (storage && touchedArtists.size > 0) {
+    try {
+      const avatars = await syncArtistAvatars({
+        client,
+        sequelize,
+        storage,
+        externalIds: [...touchedArtists],
+        fetch: fetchImpl,
+        log,
+      });
+      report.avatarsCopied = avatars.copied;
+    } catch (error) {
+      log(`фото артистов не скопированы (${error instanceof Error ? error.message : 'ошибка'})`);
+    }
+  }
+
   report.requests = client.requests - startRequests;
   return report;
+}
+
+export interface ImportedTrack {
+  /** внешний id трека Jamendo */
+  externalId: string;
+  /** id трека в нашей БД */
+  trackId: number;
+  inserted: boolean;
+}
+
+/**
+ * Сохраняет уже полученные «сырые» треки Jamendo тем же кодом, что и importJamendo (CC-лицензия и
+ * аудиоссылка обязательны, идемпотентно по external_id, обложка и превью копируются в storage).
+ * Нужен для точечного импорта найденного трека (подбор при переносе музыки).
+ */
+export async function importJamendoRecords(
+  raws: unknown[],
+  options: {
+    sequelize: Sequelize;
+    storage?: Storage | null;
+    fetch?: typeof fetch;
+    log?: (message: string) => void;
+  },
+): Promise<ImportedTrack[]> {
+  const log = options.log ?? (() => undefined);
+  const storage = options.storage ?? null;
+  if (storage) await storage.init([BUCKETS.audio, BUCKETS.covers]);
+  const saved: ImportedTrack[] = [];
+  for (const raw of raws) {
+    const track = parseJamendoTrack(raw);
+    if (!track) continue;
+    const license = parseCcLicense(track.licenseCcUrl);
+    if (!license || !isHttpUrl(track.audio)) continue;
+    try {
+      const outcome = await saveTrack({
+        track,
+        license,
+        requestedSlug: null,
+        sequelize: options.sequelize,
+        storage,
+        fetchImpl: options.fetch ?? fetch,
+        copyAudio: false,
+        dryRun: false,
+        log,
+      });
+      saved.push({ externalId: track.id, trackId: outcome.trackId, inserted: outcome.inserted });
+    } catch (error) {
+      log(`трек ${track.id}: не сохранён (${error instanceof Error ? error.message : 'ошибка'})`);
+    }
+  }
+  return saved;
 }
 
 interface SaveContext {
@@ -293,8 +333,10 @@ interface SaveContext {
 
 interface SaveOutcome {
   inserted: boolean;
+  trackId: number;
   audioCopied: boolean;
   coverCopied: boolean;
+  thumbCopied: boolean;
 }
 
 async function saveTrack(ctx: SaveContext): Promise<SaveOutcome> {
@@ -306,7 +348,13 @@ async function saveTrack(ctx: SaveContext): Promise<SaveOutcome> {
       `SELECT id FROM tracks WHERE source = 'jamendo' AND external_id = :id`,
       { replacements: { id: track.id }, type: QueryTypes.SELECT },
     );
-    return { inserted: rows.length === 0, audioCopied: false, coverCopied: false };
+    return {
+      inserted: rows.length === 0,
+      trackId: rows[0]?.id ?? 0,
+      audioCopied: false,
+      coverCopied: false,
+      thumbCopied: false,
+    };
   }
 
   // 1. файлы (сеть) - до транзакции в БД, чтобы не держать её открытой
@@ -345,12 +393,21 @@ async function saveTrack(ctx: SaveContext): Promise<SaveOutcome> {
 
   let coverKey: string | null = null;
   let coverCopied = false;
+  let thumbKey: string | null = null;
+  let thumbCopied = false;
   if (storage && isHttpUrl(track.image)) {
-    const existing = await sequelize.query<{ cover_key: string | null }>(
-      `SELECT cover_key FROM albums WHERE source = 'jamendo' AND external_id = :id`,
+    const existing = await sequelize.query<{
+      cover_key: string | null;
+      cover_thumb_key: string | null;
+    }>(
+      `SELECT cover_key, cover_thumb_key FROM albums WHERE source = 'jamendo' AND external_id = :id`,
       { replacements: { id: albumExternalId }, type: QueryTypes.SELECT },
     );
     const existingKey = existing[0]?.cover_key ?? null;
+    const existingThumb = existing[0]?.cover_thumb_key ?? null;
+    if (existingThumb && (await storage.exists(BUCKETS.covers, existingThumb))) {
+      thumbKey = existingThumb;
+    }
     if (existingKey && (await storage.exists(BUCKETS.covers, existingKey))) {
       coverKey = existingKey;
     } else {
@@ -374,20 +431,48 @@ async function saveTrack(ctx: SaveContext): Promise<SaveOutcome> {
         );
       }
     }
+    // превью: тот же URL с width=200; сбой не критичен (догонит backfill при старте)
+    const thumbUrl = coverKey && !thumbKey ? thumbImageUrl(track.image) : null;
+    if (thumbUrl) {
+      try {
+        const downloaded = await downloadToStorage({
+          fetchImpl: ctx.fetchImpl,
+          storage,
+          url: thumbUrl,
+          bucket: BUCKETS.covers,
+          keyFor: (type) => {
+            const ext = COVER_EXTENSIONS[type];
+            return ext ? `jamendo/thumb/${albumExternalId}.${ext}` : null;
+          },
+          maxBytes: MAX_COVER_BYTES,
+        });
+        thumbKey = downloaded.key;
+        thumbCopied = true;
+      } catch (error) {
+        ctx.log(
+          `трек ${track.id}: превью обложки не скопировано (${error instanceof Error ? error.message : 'ошибка'})`,
+        );
+      }
+    }
   }
 
   // 2. строки БД - одной транзакцией на трек
-  const inserted = await sequelize.transaction((transaction) =>
-    writeRows(ctx, transaction, { albumExternalId, audioKey, coverKey }),
+  const written = await sequelize.transaction((transaction) =>
+    writeRows(ctx, transaction, { albumExternalId, audioKey, coverKey, thumbKey }),
   );
-  return { inserted, audioCopied, coverCopied };
+  return { ...written, audioCopied, coverCopied, thumbCopied };
 }
 
 async function writeRows(
   ctx: SaveContext,
   transaction: Transaction,
-  files: { albumExternalId: string; audioKey: string | null; coverKey: string | null },
-): Promise<boolean> {
+  files: {
+    albumExternalId: string;
+    audioKey: string | null;
+    coverKey: string | null;
+    thumbKey: string | null;
+  },
+): Promise<{ inserted: boolean; trackId: number }> {
   const { track, sequelize } = ctx;
   const query = <T extends object>(sql: string, replacements: Record<string, unknown>) =>
     sequelize.query<T>(sql, { replacements, type: QueryTypes.SELECT, transaction });
@@ -429,11 +514,12 @@ async function writeRows(
     releaseDate = null;
   }
   const [albumRow] = await query<{ id: number }>(
-    `INSERT INTO albums (artist_id, title, cover_key, release_date, type, source, external_id, created_at, updated_at)
-     VALUES (:artistId, :title, :coverKey, :releaseDate, :type, 'jamendo', :externalId, now(), now())
+    `INSERT INTO albums (artist_id, title, cover_key, cover_thumb_key, release_date, type, source, external_id, created_at, updated_at)
+     VALUES (:artistId, :title, :coverKey, :thumbKey, :releaseDate, :type, 'jamendo', :externalId, now(), now())
      ON CONFLICT (source, external_id) DO UPDATE
        SET artist_id = EXCLUDED.artist_id, title = EXCLUDED.title,
            cover_key = COALESCE(EXCLUDED.cover_key, albums.cover_key),
+           cover_thumb_key = COALESCE(EXCLUDED.cover_thumb_key, albums.cover_thumb_key),
            release_date = COALESCE(EXCLUDED.release_date, albums.release_date),
            updated_at = now()
      RETURNING id`,
@@ -441,6 +527,7 @@ async function writeRows(
       artistId,
       title: (isSingle ? track.name : track.albumName || track.name).slice(0, 255),
       coverKey: files.coverKey,
+      thumbKey: files.thumbKey,
       releaseDate,
       type: isSingle ? 'single' : 'album',
       externalId: files.albumExternalId,
@@ -512,12 +599,12 @@ async function writeRows(
     );
   }
 
-  return trackRow!.inserted;
+  return { inserted: trackRow!.inserted, trackId };
 }
 
 /** Находит жанр по slug или создаёт новый (имя - из slug; при конфликте имён добавляется slug). */
-async function ensureGenre(
-  ctx: SaveContext,
+export async function ensureGenre(
+  ctx: { sequelize: Sequelize },
   transaction: Transaction,
   slug: string,
 ): Promise<number> {
@@ -541,7 +628,7 @@ async function ensureGenre(
 
   const existing = await find();
   if (existing !== undefined) return existing;
-  const name = capitalize(slug.replace(/-/g, ' '));
+  const name = genreNameRu(slug, capitalize(slug.replace(/-/g, ' ')));
   await insert(name);
   const created = (await find()) ?? (await insert(`${name} (${slug})`), await find());
   if (created === undefined) throw new Error(`Не удалось создать жанр ${slug}`);

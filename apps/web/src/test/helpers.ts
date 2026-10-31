@@ -122,15 +122,17 @@ export function fakeLocks() {
 }
 
 const YANDEX_PROBE = 'GET /api/auth/yandex/url';
+const CONFIG_PROBE = 'GET /api/config';
 
 /**
- * mockFetch для страниц входа: страница при открытии один раз проверяет GET /auth/yandex/url.
- * По умолчанию Яндекс «не настроен» (503), а сама проверка не попадает в `calls`.
- * Если тест задал маршрут сам, всё записывается как обычно.
+ * mockFetch для страниц входа: страница при открытии один раз смотрит GET /config и, если конфига
+ * нет (старый сервер), проверяет GET /auth/yandex/url. По умолчанию конфига нет, а Яндекс «не настроен»
+ * (503); сами проверки не попадают в `calls`. Если тест задал маршрут сам, всё записывается как обычно.
  */
 export function mockAuthFetch(routes: Record<string, Handler>) {
-  const explicit = YANDEX_PROBE in routes;
+  const explicit = YANDEX_PROBE in routes || CONFIG_PROBE in routes;
   const api = mockFetch({
+    [CONFIG_PROBE]: () => fail(404, 'NOT_FOUND', 'Нет конфига'),
     [YANDEX_PROBE]: () => fail(503, 'YANDEX_NOT_CONFIGURED', 'Не настроено'),
     ...routes,
   });
@@ -140,7 +142,7 @@ export function mockAuthFetch(routes: Record<string, Handler>) {
     get calls() {
       return explicit
         ? api.calls
-        : api.calls.filter((c) => `${c.method} ${c.path}` !== YANDEX_PROBE);
+        : api.calls.filter((c) => ![YANDEX_PROBE, CONFIG_PROBE].includes(`${c.method} ${c.path}`));
     },
   };
 }

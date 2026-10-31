@@ -18,6 +18,9 @@ export interface RemoteTrackInfo {
   albumId?: number;
   license?: string;
   attribution?: string;
+  /** Источник (jamendo, audius...) и ссылка на трек у источника. */
+  source?: string;
+  sourceUrl?: string;
 }
 
 /**
@@ -31,6 +34,8 @@ export interface PlayerTrack {
   album?: string;
   durationSec?: number;
   coverUrl?: string;
+  /** Превью обложки (80-160 px) для диска острова и акцента; без него берётся coverUrl. */
+  coverThumbUrl?: string;
   source: 'local' | 'remote';
   getSrc: () => Promise<string>;
   /** Только для remote. */

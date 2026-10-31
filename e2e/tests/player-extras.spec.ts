@@ -233,3 +233,45 @@ test.describe('воспроизведение: управление', () => {
     expect(account.email).toBeTruthy();
   });
 });
+
+test.describe('раскрытый остров: тултипы ползунков', () => {
+  for (const size of [
+    { name: '1280x800', viewport: { width: 1280, height: 800 } },
+    { name: '360x740', viewport: { width: 360, height: 740 } },
+  ]) {
+    test(`громкость 100% и тултип у правого края: у карточки нет прокрутки (${size.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size.viewport);
+      await page.goto('/local');
+      await addWavs(page, [{ name: 'tip.wav', title: 'Tip Song', seconds: 30, freq: 440 }]);
+      await page.getByRole('button', { name: /Воспроизвести: Tip Song/ }).click();
+      await expandMini(page);
+      // карточка раскрывается пружиной: ждём, пока высота острова перестанет меняться
+      await expect
+        .poll(async () => (await mini(page).boundingBox())!.height, { intervals: [300, 300, 300] })
+        .toBeGreaterThan(300);
+      await page.waitForTimeout(700);
+
+      const volume = mini(page).getByRole('slider', { name: 'Громкость' });
+      await volume.fill('100');
+      const box = (await volume.boundingBox())!;
+      // курсор у самого правого края ползунка: тултип «100%» должен остаться внутри карточки
+      await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2);
+      await expect(mini(page).locator('.range-tip')).toBeVisible();
+
+      const card = mini(page).locator('.island__card');
+      const m = await card.evaluate((el) => ({
+        sw: el.scrollWidth,
+        cw: el.clientWidth,
+        sh: el.scrollHeight,
+        ch: el.clientHeight,
+      }));
+      expect(m.sw).toBeLessThanOrEqual(m.cw);
+      expect(m.sh).toBeLessThanOrEqual(m.ch);
+      const tip = (await mini(page).locator('.range-tip').boundingBox())!;
+      const cardBox = (await card.boundingBox())!;
+      expect(tip.x + tip.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5);
+    });
+  }
+});

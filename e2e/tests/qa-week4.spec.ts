@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   accountButton,
+  restoreSessionHint,
   expect,
   loginViaUi,
   newAccount,
@@ -380,6 +381,7 @@ test.describe('сердечки', () => {
     const b = newAccount('Второй Юзер');
     const reg = await page.request.post('/api/auth/register', { data: b });
     expect(reg.status()).toBe(201);
+    await restoreSessionHint(page);
     await page.goto(`/album/${album.id}`);
     await expect(accountButton(page, b.displayName)).toBeVisible();
     await expect(heart(page, t.title)).toHaveAttribute('aria-pressed', 'false');
@@ -471,7 +473,7 @@ test.describe('«Добавить в плейлист»', () => {
       await page.evaluate(() => (window as unknown as { __xss?: number }).__xss),
     ).toBeUndefined();
     await page.goto('/collection?tab=playlists');
-    await expect(page.getByRole('link', { name: evil })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: evil })).toBeVisible();
   });
 });
 
@@ -837,7 +839,7 @@ test.describe('/playlist/:id: владелец', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Новое имя');
     await expect(page.getByText('Публичный')).toBeVisible();
     await page.goto('/collection?tab=playlists');
-    await expect(page.getByText('Новое имя')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Новое имя')).toBeVisible();
     await expect(page.getByText(/публичный/)).toBeVisible();
   });
 

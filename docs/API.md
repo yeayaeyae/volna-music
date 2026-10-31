@@ -11,7 +11,9 @@
 | Lyrics     | `GET /tracks/:id/lyrics` (строки и слова для караоке, публичный)                                                                                                                        | Текст песни                          |
 | Albums     | `GET /albums` · `GET /albums/:id` · `POST/PATCH/DELETE /albums` (артист)                                                                                                                 | Альбомы                              |
 | Artists    | `GET /artists` · `GET /artists/:slug` · `GET /artists/:slug/tracks` · `POST/DELETE /artists/:id/follow`                                                                                  | Страницы артистов, подписки          |
-| Genres     | `GET /genres` · `GET /genres/:slug/tracks`                                                                                                                                               | Жанры                                |
+| Genres     | `GET /genres[?all=1]` · `GET /genres/:slug/tracks`                                                                                                                                       | Жанры                                |
+| Config     | `GET /config`                                                                                                                                                                            | Публичный конфиг (флаги функций)     |
+| Import     | `POST /import/parse` · `POST /import/link` · `POST /import/match` · `POST /import/apply`                                                                                                 | Перенос музыки с других площадок     |
 | Library    | `PUT/DELETE /me/likes/{tracks,albums,artists,playlists}/:id` · `GET /me/likes/{tracks,albums,artists,playlists}` · `POST /me/likes/{…}/check` · `GET /me/collection` · `GET /me/history` | Лайки, коллекция, история            |
 | Playlists  | `GET /me/playlists` · `POST /playlists` · `GET/PATCH/DELETE /playlists/:id` · `POST /playlists/:id/tracks` · `DELETE /playlists/:id/tracks/:entryId` · `PUT /playlists/:id/tracks/order` | Плейлисты                            |
 | Wave       | `GET /wave?seed=genre:rock`                                                                                                                                                              | «Моя волна» — порция рекомендаций    |
@@ -187,7 +189,7 @@
 
 Ответ `200`: `{ "data": { "url": "https://oauth.yandex.ru/authorize?response_type=code&client_id=…&redirect_uri=…&scope=login%3Aemail+login%3Ainfo+login%3Aavatar&state=…" } }` + `Set-Cookie: volna_oauth_state=<state>`. Каждый вызов выдаёт новый `state` (подписанный, TTL 10 мин, одноразовый). `redirect_uri` — `YANDEX_REDIRECT_URI` (страница фронта `/auth/yandex/callback`).
 
-Ошибки: 503 `YANDEX_NOT_CONFIGURED`, если `YANDEX_CLIENT_ID` пуст.
+Ошибки: 503 `YANDEX_NOT_CONFIGURED`, если `YANDEX_CLIENT_ID` пуст. Клиенту не нужно вызывать этот эндпоинт «на пробу»: доступность входа через Яндекс отдаёт публичный `GET /config` (`yandexEnabled`).
 
 ### POST /api/auth/yandex/callback
 
@@ -265,7 +267,8 @@
 - Мягко удалённый артист: `GET /artists/:slug` → 404, из списков, поиска и витрины он скрыт; его альбомы и треки (где он главный) скрыты вместе с ним. Удалённый `feat`-артист просто не показывается в `artists` трека.
 - Альбом виден (списки, поиск, `GET /albums/:id`), если его артист не удалён и в нём есть хотя бы один видимый трек; иначе `GET /albums/:id` → 404. `trackCount` и `tracks` считаются только по видимым трекам.
 - В списках и поиске артист виден, если у него есть хотя бы один видимый трек (`trackCount ≥ 1`). Страница `GET /artists/:slug` открывается и для артиста без треков (пустые `topTracks` и `albums`).
-- Жанр в `GET /genres` и на витрине виден, если в нём есть хотя бы один видимый трек (`trackCount ≥ 1`); `GET /genres/:slug/tracks` для существующего пустого жанра → 200 с пустым списком.
+- Жанр в `GET /genres` и на витрине виден, если в нём не меньше **3** видимых треков (`trackCount ≥ 3`, константа `GENRE_MIN_TRACKS`); `GET /genres?all=1` отдаёт все жанры с `trackCount ≥ 1`. `GET /genres/:slug/tracks` для существующего пустого жанра → 200 с пустым списком (скрытые из списка жанры открываются по slug).
+- Названия жанров во всех ответах (`GenreDto.name`, `TrackDto.genres[].name`, `GalaxyDto`) русские: для известных slug название берётся из справочника `GENRE_NAMES_RU` (`packages/shared/src/genres.ts`: `country` → «Кантри», `blues` → «Блюз», `rock` → «Рок» и т. д.), для неизвестных — как в БД.
 - Те же правила видимости трека действуют для воспроизведения: `GET /tracks/:id/stream-url`, `GET /tracks/:id/stream` и `POST /tracks/:id/listen` для невидимого трека (не `published`, нет живого главного артиста, главный артист удалён мягко) → 404 `NOT_FOUND`. Правило реализовано один раз (`trackVisible` в `services/catalog-sql.ts`) и общее для каталога и стриминга.
 - Поле `album` в `TrackDto` отсутствует (а `coverUrl` равен `null`), если альбом трека невидим (`GET /albums/:id` для него даёт 404): ссылка не должна вести на несуществующую страницу.
 
@@ -292,9 +295,15 @@
     { "id": 2, "name": "Волна", "slug": "volna", "role": "main" },
     { "id": 5, "name": "Гость", "slug": "gost", "role": "feat" }
   ],
-  "album": { "id": 4, "title": "Лето", "coverUrl": "/media/covers/jamendo/4.jpg" },
+  "album": {
+    "id": 4,
+    "title": "Лето",
+    "coverUrl": "/media/covers/jamendo/4.jpg",
+    "coverThumbUrl": "/media/covers/jamendo/thumb/4.jpg"
+  },
   "genres": [{ "slug": "rock", "name": "Рок" }],
   "coverUrl": "/media/covers/jamendo/4.jpg",
+  "coverThumbUrl": "/media/covers/jamendo/thumb/4.jpg",
   "license": "CC BY-SA 3.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
   "attribution": "Автор: Волна, Jamendo",
@@ -307,7 +316,8 @@
 - `artists` — главные (`main`) первыми, затем `feat`; не пуст. `genres` — по алфавиту, может быть пустым.
 - `license` — короткий код лицензии, `licenseUrl` — страница лицензии (только для CC-кодов, у демо-контента нет), `attribution` — строка автора/источника для показа. `trackNumber`, `album`, `license`, `licenseUrl`, `attribution` отсутствуют в JSON, если значения нет (трек вне альбома, свой трек без лицензии).
 - `coverUrl` — обложка альбома трека (`/media/covers/<cover_key>`) или `null`. Файл по этому пути отдаёт media-часть сервера.
-- `source` — `local` · `jamendo`. `durationSec` — секунды или `null`. `streamUrl` — относительный путь потока (см. раздел стриминга).
+- `coverThumbUrl` — превью обложки (около 200 px) для миниатюр 40–160 px; присутствует в `TrackDto`, `TrackDto.album` и `AlbumDto`. Если превью ещё нет (старый импорт, демо-обложки SVG), равно `coverUrl`; `null` только когда обложки нет вовсе. Клиенту достаточно `coverThumbUrl ?? coverUrl`.
+- `source` — `local` · `jamendo` · `audius`. Для `audius` в `TrackDto` есть `sourceUrl` (ссылка на трек на audius.co); интерфейс обязан показать «Powered by Audius» со ссылкой. `coverUrl`/`coverThumbUrl` у Audius — внешние https-URL (480 и 150 px), а не `/media/covers/...`; фото артиста `avatarUrl` тоже внешний URL. `durationSec` — секунды или `null`. `streamUrl` — относительный путь потока (см. раздел стриминга).
 
 `AlbumDto`:
 
@@ -316,6 +326,7 @@
   "id": 4,
   "title": "Лето",
   "coverUrl": "/media/covers/jamendo/4.jpg",
+  "coverThumbUrl": "/media/covers/jamendo/thumb/4.jpg",
   "releaseDate": "2025-06-01",
   "type": "album",
   "trackCount": 9,
@@ -333,12 +344,12 @@
   "name": "Волна",
   "slug": "volna",
   "bio": "Инди-группа из Казани",
-  "avatarUrl": "https://example.com/a.jpg",
+  "avatarUrl": "/media/covers/jamendo/artists/77.jpg",
   "trackCount": 12
 }
 ```
 
-`bio` и `avatarUrl` — `string | null`; `trackCount` — число видимых треков артиста (любая роль). `ArtistDetailDto` = `ArtistDto` + `followersCount` (число подписчиков), `topTracks: TrackDto[]` (до 10 треков по `playCount` убыв., затем `id` убыв.), `albums: AlbumDto[]` (все видимые альбомы, `releaseDate` убыв., без даты — в конце, затем `id` убыв.).
+`bio` и `avatarUrl` — `string | null`. `avatarUrl`: фото артиста (для Jamendo — копия в нашем хранилище, `/media/covers/jamendo/artists/<id>.jpg`); если фото нет — обложка его последнего видимого альбома с обложкой (по `releaseDate` убыв., затем `id`), `null` — только если нет ни того, ни другого. `trackCount` — число видимых треков артиста (любая роль). `ArtistDetailDto` = `ArtistDto` + `followersCount` (число подписчиков), `topTracks: TrackDto[]` (до 10 треков по `playCount` убыв., затем `id` убыв.), `albums: AlbumDto[]` (все видимые альбомы, `releaseDate` убыв., без даты — в конце, затем `id` убыв.).
 
 `GenreDto`: `{ "id": 3, "slug": "rock", "name": "Рок", "trackCount": 12 }`.
 
@@ -387,7 +398,7 @@
 
 ### GET /api/genres
 
-Жанры с видимыми треками, по названию (без учёта регистра). Без пагинации. Ответ `200`: `{ data: GenreDto[], meta: { total } }`.
+Жанры, в которых не меньше 3 видимых треков (по умолчанию), по русскому названию (без учёта регистра). `?all=1` (также `true`) отдаёт все жанры с хотя бы одним видимым треком; иное значение — 400. Без пагинации. Ответ `200`: `{ data: GenreDto[], meta: { total } }`. Блок `genres` в `GET /home` использует тот же порог.
 
 ### GET /api/genres/:slug/tracks
 
@@ -402,6 +413,20 @@
 - `limit` — максимум элементов в **каждой** группе (пагинации в поиске нет).
 
 Ответ `200`: `{ "data": SearchResultDto, "meta": { "q": "<нормализованный q>", "limit": 10 } }`. В `data` присутствуют только запрошенные группы; группа без результатов — пустой массив (200, не ошибка). Подсветки совпадений нет.
+
+**Живая догрузка из Jamendo** (только при заданном `JAMENDO_CLIENT_ID`, гостям тоже). Если среди запрошенных типов есть `track`, локальных треков найдено меньше `min(10, limit)` и `q` не короче 2 символов, сервер параллельно спрашивает Jamendo `GET /tracks?search=<q>&limit=20` (`include=musicinfo licenses`) и `GET /artists?namesearch=<q>&limit=5`; для найденных артистов дополнительно берутся их популярные треки (`artist_id=…`, до 20). Только CC-треки с аудиоссылкой импортируются существующим идемпотентным импортёром (аудио остаётся ссылкой, обложки, превью и фото уходят в хранилище, жанры через `mapGenreTag`), после чего локальный поиск повторяется и ответ уже содержит новое. Ограничения:
+- общий таймаут на Jamendo — 2,5 с; не успели — отдаётся локальный результат, импорт досчитывается в фоне, следующий такой же запрос его увидит;
+- кэш по нормализованному `q` (trim, нижний регистр, схлопнутые пробелы) — 1 час, в памяти инстанса; повторный запрос Jamendo по тому же `q` не делается (неудачные попытки в кэше не остаются);
+- не больше 60 обращений к Jamendo в минуту на инстанс (скользящее окно); при исчерпании Jamendo не опрашивается, ответ локальный;
+- потолок каталога `JAMENDO_MAX_TRACKS` (по умолчанию 6000 jamendo-треков, чтобы не переполнить хранилище): когда он достигнут, догрузка (поиск и страница артиста) ничего не запрашивает и не импортирует, `meta.jamendo = { queried: false, imported: 0, capped: true }`, в лог раз в час пишется одна строка. Автоимпорт на старте тоже не выходит за потолок.
+
+В `meta` добавляется `jamendo: { "queried": boolean, "imported": number }` (только когда догрузка включена): `queried` — были ли обращения к Jamendo в этом запросе (кэш, лимит, короткий `q`, достаточно локальных результатов — `false`), `imported` — сколько новых треков добавлено к моменту ответа (при таймауте 0).
+
+**Живая догрузка Jamendo выключена по умолчанию** (`JAMENDO_LIVE=0`, каталог Jamendo заморожен: ~191 импортированный трек остаётся). Всё описанное выше про Jamendo действует только при `JAMENDO_LIVE=1` и заданном `JAMENDO_CLIENT_ID`.
+
+**Живая догрузка Audius** (`AUDIUS_LIVE=1`, по умолчанию включена в production, ключ не нужен). Те же правила, что у Jamendo (условие `< min(10, limit)` локальных треков и `q` ≥ 2 символа, общий таймаут 2,5 с с досчётом в фоне, кэш по `q` 1 час, лимит 60 обращений/мин на инстанс, отдельные от Jamendo): параллельно `GET https://api.audius.co/v1/tracks/search?query=<q>&limit=20&app_name=volna` и `GET /users/search?query=<q>&limit=5`; для двух первых найденных пользователей берутся их треки (`/users/{id}/tracks`, до 10). Импортируются только треки с `is_streamable = true`, без `is_delete`, `is_unlisted`, `is_premium` и без `stream_conditions`. В `meta` добавляется `audius: { "queried": boolean, "imported": number }` (только при включённом `AUDIUS_LIVE`). Если включены оба источника, они опрашиваются параллельно, каждый со своим таймаутом.
+
+Страница артиста `GET /api/artists/:slug`: если артист из Audius (`source = audius`) и у него меньше 10 видимых треков, догружаются его треки (`/users/{id}/tracks`, до 30) с тем же таймаутом, кэшем и лимитом. Если артист из Jamendo (`source = jamendo`) и у него в каталоге меньше 10 видимых треков, при открытии догружаются его популярные треки (`/tracks?artist_id=<external_id>`, до 30) с тем же таймаутом 2,5 с, кэшем (по артисту, 1 час) и лимитом; не успели — отдаются локальные данные, импорт заканчивается в фоне.
 
 Что ищется: треки — по `title`; альбомы — по `title`; артисты — по `name`. Совпадение по имени артиста не добавляет его треки в группу `tracks` (они в `artists` и `GET /tracks?artist=`). Видимость — по правилам выше.
 
@@ -500,6 +525,16 @@ Bearer необязателен. Гость (без `Authorization`) получ�
 - `404 NOT_FOUND` — нет объекта; ключи с `..`, абсолютные пути и прочие небезопасные ключи тоже дают 404 (хранилище их не принимает).
 - Работает одинаково для обоих драйверов (обложки малы, поэтому проксируются, а не редиректятся).
 
+### Источник Audius
+
+Открытый API `https://api.audius.co/v1` (документация https://docs.audius.org), ключ не нужен, в каждом запросе обязателен `app_name=volna`. Условия использования API Audius: приложение должно показывать «Powered by Audius» со ссылкой на трек/артиста на audius.co, нельзя скрывать атрибуцию, нельзя перепродавать и скачивать треки в обход API; стрим берётся только через `/tracks/{id}/stream`. Клиент `integrations/audius.ts`: таймаут 8 с, повторы (до 3) с экспоненциальной паузой на 429/5xx/сеть, пауза между запросами `AUDIUS_MIN_INTERVAL_MS` (200 мс).
+
+Что импортируется: `/tracks/trending` (`time=week|allTime`, `genre`), `/tracks/search`, `/users/{id}/tracks`. Берутся только треки с `is_streamable`, без `is_delete`, `is_unlisted`, `is_premium` и без `stream_conditions`/`download_conditions`-ограничений на стрим, с длительностью > 0 и не из нетекстовых жанров (Podcasts, Audiobooks, Comedy, Spoken Word, Kids). Идемпотентность — по `(source='audius', external_id)` у артистов (id пользователя Audius), альбомов (каждый трек — сингл, `external_id` = id трека) и треков. Поля: `audio_url` = `https://api.audius.co/v1/tracks/<id>/stream?app_name=volna` (`GET /api/tracks/:id/stream` отвечает 302), `source_url` = `https://audius.co<permalink>`, `attribution` = «Артист — Трек, Audius. Источник: ссылка», `license` не заполняется. Обложки и фото **не копируются**: `albums.cover_url_external` = `artwork.480x480`, `cover_thumb_url_external` = `artwork.150x150`, `artists.avatar_url` = `profile_picture.480x480`. Жанр Audius маппится в справочник (`mapAudiusGenre`: Hip-Hop/Rap→hip-hop, R&B/Soul→rnb, Alternative→indie, Lo-Fi→lounge, Techno/House/Trap…→electronic и т. д.; неизвестный → pop).
+
+Автоимпорт на старте (`apps/api/src/server.ts`, в фоне; `AUDIUS_IMPORT=1`, по умолчанию 1 в production): если audius-треков меньше 400 — trending `week` и `allTime` (по 100) и trending по жанрам справочника (Pop, Rock, Electronic, Hip-Hop/Rap, Jazz, Classical, Ambient, Metal, Folk, Soundtrack, Reggae, Country, Blues, R&B/Soul, Latin, Alternative, по 20), потолок 500 треков, паузы 2 с между проходами, ошибки только логируются. Хранилище не растёт.
+
+CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, потому что стрим Audius редиректит на content-node с разными доменами (список нод динамический), а обложки и аватары лежат на разных CDN-хостах.
+
 ### Импорт каталога Jamendo (CLI)
 
 `npm run import:jamendo -w @volna/api -- --genre rock --limit 50 [--copy-audio]`. Эндпоинт `POST /admin/import/jamendo` (US-12) будет вызывать тот же сервис; в этой итерации реализован только CLI.
@@ -515,7 +550,11 @@ Bearer необязателен. Гость (без `Authorization`) получ�
 
 Отчёт: `{ imported, updated, skipped, skippedReasons, audioCopied, coversCopied, failed, requests }`. Идемпотентность — по `(source='jamendo', external_id)` у артистов, альбомов и треков. Берутся только треки с CC-лицензией (`license_ccurl` — валидный http(s) URL с хостом `creativecommons.org` или `www.creativecommons.org` и путём `/licenses/*` или `/publicdomain/zero/*`; вхождение строки в чужой адрес не считается) и непустой аудиоссылкой. Повторный импорт не меняет `deleted_at` у артистов, альбомов и треков: мягко удалённое остаётся удалённым. Невалидная дата выпуска (`0000-00-00`, `2020-02-30`) превращается в `null`, трек импортируется, в лог пишется предупреждение. В `tracks.license` пишется короткий код (`CC BY-NC-ND 3.0`), в `tracks.attribution` — «Артист — Трек, Jamendo, CC … (ссылка на лицензию). Источник: ссылка на трек». Лимиты: пауза между запросами `JAMENDO_MIN_INTERVAL_MS` (по умолчанию 600 мс), повторы с экспоненциальной паузой на 429/5xx/сетевые ошибки (до 4 раз, `Retry-After` учитывается). `client_id` не попадает в логи и сообщения об ошибках.
 
-Автоимпорт на старте: `bootstrap.js seed` (при `SEED_ON_START=1`) первым шагом, если задан `JAMENDO_CLIENT_ID` и в БД меньше 200 треков с `source='jamendo'`, импортирует 60 общих популярных и по 20 популярных в жанрах pop, rock, electronic, hiphop, jazz, classical, ambient, metal, folk, lounge, soundtrack, reggae (потолок 250 jamendo-треков, идемпотентно, сбой одного прохода не отменяет остальные). Теги Jamendo маппятся в основные жанры сида (hiphop→hip-hop, funk→rnb и т.п.); неизвестные теги новых жанров не создают, трек без подходящего тега получает `pop`. Артист-аватар не импортируется (в ответе `/tracks` Jamendo нет картинки артиста). Аудио не копируется (`audio_url` на Jamendo, стрим отдаёт 302), в хранилище копируются только обложки. Ошибки только логируются. CSP режима SERVE_WEB разрешает `https://*.jamendo.com` в `media-src` и `img-src`.
+Автоимпорт Jamendo на старте выполняется только при `JAMENDO_AUTOIMPORT=1` (по умолчанию 0, каталог заморожен; догон фото и превью `JAMENDO_BACKFILL` работает как раньше). Автоимпорт на старте: `bootstrap.js seed` (при `SEED_ON_START=1`) первым шагом, если задан `JAMENDO_CLIENT_ID` и в БД меньше 900 треков с `source='jamendo'`, импортирует 200 общих популярных и по 50 популярных в жанрах pop, rock, electronic, hiphop, jazz, classical, ambient, metal, folk, lounge, soundtrack, reggae, country, blues, rnb, latin (≈1000 треков, потолок 1100 jamendo-треков; проходы идут по очереди с паузой 3 с, идемпотентно, сбой одного прохода не отменяет остальные). Остальной каталог Jamendo подтягивается по запросу (живая догрузка в `GET /search` и на странице артиста). Теги Jamendo маппятся в основные жанры сида (hiphop→hip-hop, funk→rnb и т.п.); неизвестные теги новых жанров не создают, трек без подходящего тега получает `pop`. Аудио не копируется (`audio_url` на Jamendo, стрим отдаёт 302), в хранилище копируются обложки, превью обложек и фото артистов (см. ниже). Ошибки только логируются. CSP режима SERVE_WEB разрешает `https://*.jamendo.com` в `media-src` и `img-src`.
+
+**Фото артистов и превью обложек.** После импорта треков сервис пачками (до 50 id) запрашивает `GET /artists/?id=…&imagesize=300` и копирует фото в бакет `covers` (`jamendo/artists/<external_id>.<ext>`), в `artists.avatar_url` пишется `/media/covers/jamendo/artists/<id>.<ext>`; Jamendo без картинки (пустое поле `image`) — `avatar_url` остаётся `null`. Для каждой новой обложки альбома дополнительно сохраняется превью: в URL обложки параметр `width` заменяется на `200`, файл кладётся в `jamendo/thumb/<album_external_id>.<ext>`, ключ пишется в `albums.cover_thumb_key` (в `AlbumDto`/`TrackDto` — `coverThumbUrl`). Отчёт импорта дополнен полями `avatarsCopied` и `thumbsCopied`.
+
+**Догон при старте.** `apps/api/src/server.ts` после запуска в фоне (не блокируя запросы; отключается `JAMENDO_BACKFILL=0`, требует `JAMENDO_CLIENT_ID`) выполняет `runCatalogBackfill`: (1) фото артистов `source='jamendo'` без `avatar_url`; (2) превью для альбомов `source='jamendo'` с `cover_key`, но без `cover_thumb_key` (картинка берётся через `GET /albums/?id=…&imagesize=200`, для синглов `s<trackId>` — через `GET /tracks/?id=…&imagesize=200`). Идемпотентно: обработанное повторно не запрашивается, сбой одной записи не прерывает остальные, ошибки только логируются.
 
 Новая колонка `tracks.audio_url` (внешний URL аудио) и ослабленный CHECK: `published` требует `audio_key` или `audio_url` (миграция `20261027000001-track-audio-url.cjs`).
 
@@ -535,6 +574,15 @@ Bearer необязателен. Гость (без `Authorization`) получ�
 | `JAMENDO_MIN_INTERVAL_MS` | `600`                                 | минимальная пауза между запросами к Jamendo         |
 | `DEMO_CATALOG`            | `off` в production при заданном `JAMENDO_CLIENT_ID`, иначе `on` | `on`/`off`: сид встроенного демо-каталога на старте. При `off` демо-артисты (`demo-rNN`) мягко удаляются, их треки скрываются; Jamendo и `.demo-extra` не затрагиваются |
 | `RATE_LIMIT_GUEST_STREAM_MAX` | `120`                             | лимит `stream-url` для гостей, на IP за окно        |
+| `RATE_LIMIT_IMPORT_MAX`   | `10`                                  | лимит `import/parse`, `import/link`, `import/match` на пользователя за окно |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | пусто              | включают импорт публичных плейлистов Spotify по ссылке (client credentials) |
+| `JAMENDO_MAX_TRACKS`      | `6000`                                | потолок jamendo-треков в каталоге для живой догрузки и автоимпорта |
+| `JAMENDO_LIVE`            | `0`                                   | живая догрузка Jamendo в поиске и на странице артиста |
+| `JAMENDO_AUTOIMPORT`      | `0`                                   | автоимпорт Jamendo на старте (`bootstrap.js seed`) |
+| `AUDIUS_IMPORT`           | `1` в production, иначе `0`           | автоимпорт trending Audius на старте сервера |
+| `AUDIUS_LIVE`             | `1` в production, иначе `0`           | живая догрузка Audius (поиск, страница артиста, `lookupExternal`) |
+| `AUDIUS_MIN_INTERVAL_MS`  | `200`                                 | пауза между запросами к Audius |
+| `JAMENDO_BACKFILL`        | `1`                                   | фоновый догон фото артистов и превью обложек при старте сервера |
 
 ---
 
@@ -706,6 +754,158 @@ Bearer необязателен. Гость (без `Authorization`) получ�
 | 409  | `PLAYLIST_TRACK_LIMIT`     | в плейлисте уже 1000 записей                                                    |
 | 409  | `PLAYLIST_CHANGED`         | набор `entryIds` не совпал с составом плейлиста                                 |
 | 409  | `CANNOT_SAVE_OWN_PLAYLIST` | попытка сохранить свой плейлист в коллекцию                                     |
+
+---
+
+## Config: публичный конфиг
+
+### GET /api/config
+
+Без авторизации. Флаги функций, зависящих от настроек сервера; фронт по ним решает, что показывать, и не делает «пробных» запросов (например, `GET /auth/yandex/url` при ненастроенном входе).
+
+```json
+{ "data": { "yandexEnabled": true, "spotifyImportEnabled": false } }
+```
+
+- `yandexEnabled` — заданы `YANDEX_CLIENT_ID` и `YANDEX_CLIENT_SECRET` (вход через Яндекс ID работает).
+- `spotifyImportEnabled` — заданы `SPOTIFY_CLIENT_ID` и `SPOTIFY_CLIENT_SECRET` (`POST /import/link` принимает ссылки Spotify).
+- Секреты в ответ не попадают. `Cache-Control: public, max-age=300`.
+
+---
+
+## Import: перенос музыки с других площадок
+
+Типы и zod-схемы — `packages/shared/src/import.ts`. Чистые парсеры `parseImportText`, `parseImportCsv`, `parseImportContent` экспортируются из `@volna/shared` (без Node API, годятся для фронта: предпросмотр без запроса).
+
+Сценарий: `parse` (текст или CSV) либо `link` (ссылка на плейлист) → список позиций `ImportItem` → `match` (подбор в каталоге) → пользователь подтверждает → `apply` (плейлист или лайки).
+
+Все эндпоинты требуют `Authorization: Bearer` (401 `UNAUTHORIZED`, 403 `ACCOUNT_BLOCKED`). Ответы — `Cache-Control: private, no-store`.
+
+`ImportItem`: `{ "artist": "Наутилус Помпилиус", "title": "Скованные одной цепью", "album": "Разлука" }`. `artist` и `title` обязательны, непустые, до 300 символов; `album` необязателен.
+
+Лимит частоты: `parse`, `link` и `match` делят один счётчик, **10 запросов за 60 с на пользователя** (`RATE_LIMIT_IMPORT_MAX`); сверх лимита — 429 `RATE_LIMITED` с `Retry-After`. `apply` лимитом частоты не ограничен.
+
+### POST /api/import/parse
+
+Разбор текста или CSV без внешних запросов.
+
+Тело: `{ "source": "text" | "csv", "content": "…" }`. `content` — непустая строка, не более 1 МБ в UTF-8 (иначе 400 `VALIDATION_ERROR`).
+
+Ответ `200`: `{ "data": { "items": ImportItem[] }, "meta": { "total": 120, "skipped": 3, "truncated": false } }`. `total` — число позиций в `items`; `skipped` — пропущенных строк (пустые не считаются); `truncated: true` — позиций было больше 2000, возвращены первые 2000.
+
+**`source: "text"`** — одна позиция на строку, порядок строго «Артист — Трек»; формат «Трек — Артист» не угадывается. Разделитель — первое вхождение ` - `, ` – `, ` — ` (с пробелами) либо `–`/`—` без пробелов, либо табуляция. Обрабатывается: BOM, `\r\n`, лишние пробелы, нумерация в начале (`1.`, `01)`, `(3)`, `#4`, `5 -` при наличии второго разделителя), длительность в конце (`3:45`, `(3:45)`, `[1:02:03]`), окружающие кавычки (`"…"`, `«…»`). `feat.` остаётся в тексте (учитывается при подборе). Пропускаются: пустые строки, строки без разделителя, строки с пустым артистом или названием без букв и цифр, ссылки, строки длиннее 500 символов.
+
+**`source: "csv"`** — разделитель (`,` `;` табуляция `|`) и колонки определяются автоматически по заголовкам первой строки (без учёта регистра):
+
+| Что | Распознаваемые заголовки |
+| --- | --- |
+| название | `Track Name` (Exportify/Spotify), `Track name` (TuneMyMusic), `title`, `track`, `song`, `Название`, `Трек`, `Композиция`, `Песня` |
+| артист | `Artist Name(s)`, `Artist Name` (Exportify, TuneMyMusic), `artist`, `artists`, `Исполнитель`, `Исполнители`, `Артист` |
+| альбом | `Album Name`, `Album`, `album`, `Альбом` |
+
+`Album Artist Name(s)` не принимается за артиста трека. Несколько артистов в одной ячейке (`A;B` в Exportify) склеиваются через «, ». Кавычки RFC 4180 (с запятыми и переводами строк внутри) поддерживаются. Если колонки названия и артиста не найдены — 400 `VALIDATION_ERROR` (`details[0].field = "content"`).
+
+### POST /api/import/link
+
+Тело: `{ "url": "https://www.deezer.com/ru/playlist/908622995" }`. Ответ `200`: `{ "data": { "name": "Мой плейлист", "items": ImportItem[] }, "meta": { "source": "deezer", "kind": "playlist", "total": 87, "truncated": false } }` (до 2000 позиций).
+
+| Площадка | Поведение |
+| --- | --- |
+| Deezer | публичные плейлисты и альбомы (`/playlist/<id>`, `/album/<id>` с любым языковым префиксом; короткие ссылки `link.deezer.com` и `deezer.page.link` раскрываются вручную, не более 3 переходов). Данные — открытый `api.deezer.com` без ключа, постранично по 100 |
+| Spotify | `open.spotify.com/playlist/<id>`, `/album/<id>`; только если заданы `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` (client credentials, публичные плейлисты). Иначе 422 `SOURCE_NOT_CONFIGURED` |
+| Яндекс Музыка и любые другие хосты | 422 `SOURCE_UNSUPPORTED` с подсказкой «скопируйте список текстом или выгрузите CSV через TuneMyMusic». Неофициальные API не используются |
+
+Защита от SSRF: ссылка разбирается через `new URL`; допускаются только `https:` (и `http:`, который заменяется на `https:`) без логина/пароля и нестандартного порта; хост сравнивается со списком известных (IP-адреса, `localhost`, поддомены вне списка отклоняются как `SOURCE_UNSUPPORTED`); запросы идут только к фиксированным хостам `api.deezer.com`, `api.spotify.com`, `accounts.spotify.com`, а редиректы никогда не выполняются автоматически (`redirect: 'manual'`): `Location` проверяется по тому же списку, переход на любой другой хост (в том числе внутренний адрес) — `SOURCE_UNSUPPORTED`. Таймаут одного запроса 8 с, общий бюджет 30 с, размер ответа не более 2 МБ.
+
+Ошибки: 400 `VALIDATION_ERROR` (не URL), 422 `SOURCE_UNSUPPORTED`, 422 `SOURCE_NOT_CONFIGURED`, 422 `SOURCE_NOT_FOUND` (плейлист не найден или закрыт), 502 `SOURCE_UNAVAILABLE` (площадка недоступна, таймаут, неожиданный ответ), 429.
+
+### POST /api/import/match
+
+Подбор треков каталога по списку позиций.
+
+Тело: `{ "items": ImportItem[], "lookupJamendo": false }`. `items` — 1…500 позиций за запрос (больше — несколько запросов; `index` относится к текущему запросу). `lookupJamendo` необязателен, по умолчанию `false`.
+
+Ответ `200`: `{ "data": ImportMatchResult[], "meta": { "total": 3, "matched": 1, "ambiguous": 1, "missing": 1, "jamendo": { "enabled": true, "requests": 1 } } }`; элемент:
+
+```json
+{
+  "index": 0,
+  "status": "matched",
+  "score": 0.97,
+  "track": { "…": "TrackDto" },
+  "candidates": [],
+  "source": "jamendo-new"
+}
+```
+
+- `index` — позиция в `items`; результат есть на каждую позицию, в том же порядке.
+- `status`: `matched` — уверенное совпадение, есть `track`; `ambiguous` — возможные варианты, есть `candidates` (до 5 `TrackDto`, лучший первым), `track` нет; `missing` — не найдено. `track` и `candidates` отсутствуют, когда неприменимы.
+- `score` — оценка лучшего кандидата 0…1 (две цифры); у `missing` без кандидатов 0.
+- `source: "jamendo-new"` / `"audius-new"` — только у `matched`-трека, найденного и импортированного из Jamendo / Audius в этом запросе (остальные поля `source` не имеют).
+
+**Как подбирается.** Кандидаты берутся из каталога существующим поиском (`search.service`: полнотекст `russian` + триграммы `pg_trgm`, видимость по правилам каталога): по названию и дополнительно среди треков артистов с похожим именем. Для каждого кандидата считается похожесть названия `T` и артиста `A` (0…1).
+
+Нормализация строки перед сравнением: нижний регистр; `ё` → `е`; удаление диакритики; удаление всего в круглых/квадратных/фигурных скобках («(Remix)», «[Live]», «(feat. X)»); удаление `feat.`/`ft.`/`featuring`/`при уч.` и всего после них; удаление хвоста после тире с пометкой версии (` - Remastered 2011`, ` - Radio Edit`, ` - Live`, ` - Remix`, ` - Single Version`, ` - Mono`, ` - Deluxe` и т. п.); `&` → `and`; знаки препинания → пробел; схлопывание пробелов. Далее сравниваются две формы: обычная и латинская транслитерация кириллицы («Земфира» ↔ «Zemfira», «Нирвана» ↔ «Nirvana»); берётся лучшая. Артист в позиции может быть списком (`,`, `;`, `&`, ` x `, ` feat. `, ` и `): сравнивается каждое имя со всеми артистами трека (главные и `feat`), берётся лучшая пара.
+
+Похожесть двух строк: 1 при равенстве; иначе максимум из `1 − levenshtein / maxLen` и той же метрики по словам, отсортированным по алфавиту (устойчиво к перестановке слов); если слова одной строки целиком входят в другую (например «Ленинград» и «Ленинград group»), не ниже 0.85.
+
+Итоговая оценка `score = 0.55·T + 0.45·A`. Пороги (константы `MATCH_THRESHOLDS`):
+
+| Статус | Условие |
+| --- | --- |
+| `matched` | `T ≥ 0.85` и `A ≥ 0.8` (лучший кандидат по `score`, при равенстве — с большим `playCount`) |
+| `ambiguous` | не `matched`, но есть кандидаты с `T ≥ 0.6` и `A ≥ 0.5` |
+| `missing` | иначе |
+
+**`lookupExternal: true`** (необязательное булево, по умолчанию `false`). Для `missing`-позиций выполняется до 50 запросов в Audius (`GET /tracks/search?query=<артист> <название>&limit=5`, при `AUDIUS_LIVE=1`); берутся треки, пригодные к импорту (`is_streamable` и т. д.), применяются те же пороги, найденное импортируется и возвращается как `matched` с `source: "audius-new"`. `meta.external = { "enabled": boolean, "requests": number }`. `lookupJamendo` оставлен для совместимости и по-прежнему ищет в Jamendo (нужен `JAMENDO_CLIENT_ID`); на новые клиенты ориентироваться не нужно.
+
+**`lookupJamendo: true`.** Для позиций со статусом `missing` (не `ambiguous`) выполняется до 50 запросов в Jamendo (`GET /tracks?name=<название>&artist_name=<артист>`, без скобок и `feat.`). Берутся только треки с CC-лицензией (`parseCcLicense`) и аудиоссылкой, затем применяются те же пороги; найденные импортируются существующим импортёром (идемпотентно по `external_id`, аудио остаётся ссылкой `audio_url`, обложка и превью копируются) и возвращаются как `matched` с `source: "jamendo-new"`. Позиции сверх 50 остаются `missing`. Без `JAMENDO_CLIENT_ID` флаг игнорируется (`meta.jamendo.enabled = false`). Запросы к Jamendo идут с паузой `JAMENDO_MIN_INTERVAL_MS`, поэтому запрос с поиском может идти десятки секунд.
+
+Ошибки: 400 `VALIDATION_ERROR` (пустой список, > 500 позиций, пустые поля), 429.
+
+### POST /api/import/apply
+
+Тело: `{ "target": "playlist" | "likes", "playlistName": "Из Spotify", "isPublic": false, "trackIds": [12, 7, 9] }`.
+
+| Поле | Правила |
+| --- | --- |
+| `target` | `playlist` — создать плейлист; `likes` — поставить лайки |
+| `playlistName` | только для `playlist`; те же правила, что у `title` плейлиста (1…100 символов); по умолчанию «Импорт YYYY-MM-DD» |
+| `isPublic` | только для `playlist`, по умолчанию `false` |
+| `trackIds` | 1…2000 целых id треков; дубли схлопываются, порядок сохраняется |
+
+Ответ `200`: `{ "data": { "playlistId": 31, "added": 118, "skipped": 4 } }`. `playlistId` есть только при `target = "playlist"` и только если плейлист создан (если ни один трек не добавляется — плейлист не создаётся, `added: 0`). `skipped` — треки, которые не добавлены: невидимые или несуществующие, повторы, для плейлиста — сверх лимита 1000 записей, для лайков — уже лайкнутые.
+
+Права и лимиты те же, что у плейлистов и лайков: создание плейлиста сверх 200 — 409 `PLAYLIST_LIMIT`; в плейлист попадают первые 1000 видимых треков списка. Лайки ставятся тем же правилом, что `PUT /me/likes/tracks/:id` (дизлайк заменяется лайком). Операция выполняется в одной транзакции.
+
+Ошибки: 400 `VALIDATION_ERROR`, 409 `PLAYLIST_LIMIT`.
+
+### Коды ошибок import
+
+| HTTP | code | Когда |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | схема тела, слишком большое содержимое, в CSV нет нужных колонок |
+| 422 | `SOURCE_UNSUPPORTED` | ссылка на неподдерживаемую площадку (в том числе Яндекс Музыка) или запрещённый хост/редирект |
+| 422 | `SOURCE_NOT_CONFIGURED` | Spotify без ключей на сервере (подсказка про CSV через Exportify) |
+| 422 | `SOURCE_NOT_FOUND` | плейлист/альбом не найден или закрыт |
+| 429 | `RATE_LIMITED` | больше 10 запросов `parse`/`link`/`match` в минуту |
+| 502 | `SOURCE_UNAVAILABLE` | внешняя площадка недоступна |
+
+---
+
+## SEO и шаринг (режим SERVE_WEB)
+
+При `SERVE_WEB=1` сервер перед отдачей `index.html` подставляет в `<head>` `<title>`, `<meta name="description">`, `<link rel="canonical">`, Open Graph (`og:type`, `og:site_name`, `og:title`, `og:description`, `og:url`, `og:image`, `og:locale`) и Twitter (`twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`). Уже имеющиеся в шаблоне теги того же имени заменяются.
+
+| Путь | Источник данных |
+| --- | --- |
+| `/` | по умолчанию: «Volna — музыка, которая звучит как вы», описание сервиса, картинка `/og-image.png` (1200×630) |
+| `/artist/:slug` | имя артиста, `bio` (до 200 символов) или «Слушайте …», его фото/обложка |
+| `/album/:id` | «Альбом — Артист», число треков, обложка |
+| `/playlist/:id` | только **публичные** плейлисты: название, описание, число треков; приватные и несуществующие — обычный `index.html` без подстановки |
+| `/genre/:slug` | русское название жанра |
+
+Все значения экранируются (`& < > " '`). Картинки — абсолютные URL (`WEB_ORIGIN` + путь обложки). Результат кэшируется в памяти на 5 минут по пути; при любой ошибке БД или шаблона отдаётся обычный `index.html`. Остальные SPA-пути отдают `index.html` без подстановки. Ответ `Cache-Control: no-cache`.
 
 ---
 

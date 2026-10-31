@@ -4,6 +4,7 @@ import { queryClient } from '../queryClient';
 import { pushToast } from '../toast/toastStore';
 import { isAuthResponse, useAuthStore } from './authStore';
 import { broadcastAuth } from './channel';
+import { forgetSession } from './sessionHint';
 
 /**
  * ok     — получен новый access (или его уже обновила другая вкладка);
@@ -20,6 +21,7 @@ let inflight: Promise<RefreshOutcome> | null = null;
 export function dropSession(
   opts: { broadcast: boolean; reason?: string | undefined } = { broadcast: true },
 ) {
+  forgetSession();
   const store = useAuthStore.getState();
   const wasAuthed = store.status === 'authed';
   store.clear();

@@ -1,5 +1,6 @@
 import type { AuthResponse, PublicUser } from '@volna/shared';
 import { create } from 'zustand';
+import { markSession } from './sessionHint';
 
 /**
  * Сессия в памяти. Access-токен нигде не сохраняется (ни localStorage, ни sessionStorage):
@@ -22,7 +23,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   status: 'loading',
   accessToken: null,
   user: null,
-  setSession: ({ accessToken, user }) => set({ status: 'authed', accessToken, user }),
+  setSession: ({ accessToken, user }) => {
+    markSession();
+    set({ status: 'authed', accessToken, user });
+  },
   clear: () => set({ status: 'guest', accessToken: null, user: null }),
 }));
 

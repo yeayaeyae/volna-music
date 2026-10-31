@@ -8,6 +8,7 @@ import { selectCurrentTrack, usePlayerStore } from '../../player/playerStore';
 import type { PlayContext } from '../../player/types';
 import { ArtistLinks } from './ArtistLinks';
 import { TrackRow } from './TrackRow';
+import { thumbOf } from '../../lib/thumb';
 
 interface Props {
   tracks: TrackDto[];
@@ -61,7 +62,7 @@ export function CatalogTrackList({
             album={albumLink}
             albumInline={albumLink}
             durationSec={t.durationSec}
-            coverUrl={t.coverUrl ?? undefined}
+            coverUrl={thumbOf(t)}
             rank={ranked ? i + 1 : undefined}
             number={numbered ? (t.trackNumber ?? i + 1) : undefined}
             trackId={t.id}

@@ -15,6 +15,7 @@ import { Cover } from '../components/player/parts';
 import { usePageTitle } from '../lib/usePageTitle';
 import { historyQuery } from '../library/queries';
 import { WaveHero } from '../wave/WaveHero';
+import { thumbOf } from '../lib/thumb';
 
 /** Сколько треков показываем в каждом блоке-списке (очередь запускается из показанных). */
 const TRACKS_SHOWN = 8;
@@ -58,7 +59,7 @@ function RecentGrid() {
               aria-label={`Послушать снова: ${t.title} — ${artistLine(t)}`}
               onClick={() => playCatalogTracks(tracks, i, 'history')}
             >
-              <Cover url={t.coverUrl ?? undefined} className="recent-tile__cover" />
+              <Cover url={thumbOf(t)} className="recent-tile__cover" />
               <span className="recent-tile__title">{t.title}</span>
             </button>
           </li>

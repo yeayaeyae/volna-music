@@ -118,6 +118,7 @@ describe('importPopularIfNeeded (ветка bootstrap)', () => {
     const web = fakeWeb();
     const opts = {
       clientId: 'SECRET-KEY',
+      pauseMs: 0,
       sequelize,
       storage: temp.storage,
       client: web.client,
@@ -146,6 +147,7 @@ describe('importPopularIfNeeded (ветка bootstrap)', () => {
     const web = fakeWeb();
     const res = await importPopularIfNeeded({
       clientId: 'SECRET-KEY',
+      pauseMs: 0,
       sequelize,
       storage: temp.storage,
       client: web.client,
@@ -159,6 +161,7 @@ describe('importPopularIfNeeded (ветка bootstrap)', () => {
     const logs: string[] = [];
     const res = await importPopularIfNeeded({
       clientId: 'SECRET-KEY',
+      pauseMs: 0,
       sequelize,
       storage: temp.storage,
       client: web.client,

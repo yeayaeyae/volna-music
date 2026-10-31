@@ -155,7 +155,8 @@ test.describe('US-02 вход и US-04 выход', () => {
     await expect(page).toHaveURL(/\/$/);
 
     await logoutViaUi(page, 'Борис Входов');
-    await expect(page.getByRole('link', { name: 'Войти' }).first()).toBeVisible();
+    // на странице входа кнопки «Войти» в шапке нет, но сама форма на месте
+    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
     await expect(accountButton(page, 'Борис Входов')).toHaveCount(0);
 
     // US-04.4: после выхода refresh и /auth/me без нового входа не работают
@@ -306,7 +307,8 @@ test.describe('гость и защищённые разделы', () => {
 
   test('неизвестный адрес - страница «не найдена», приложение не падает', async ({ page }) => {
     await page.goto('/no/such/page');
-    await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Такой страницы нет' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'На главную' })).toBeVisible();
   });
 });
 
@@ -315,13 +317,15 @@ test.describe('вход через Яндекс', () => {
     page,
   }) => {
     const probes: string[] = [];
+    const configs: string[] = [];
     page.on('request', (r) => {
       if (r.url().includes('/api/auth/yandex/url')) probes.push(r.url());
+      if (r.url().endsWith('/api/config')) configs.push(r.url());
     });
     await page.goto('/login');
-    // вход по email на месте, а после проверки доступности Яндекса ничего лишнего не появляется
+    // вход по email на месте; публичный конфиг один раз сообщает, что Яндекс выключен, и адрес входа не запрашивается
     await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeEnabled();
-    await expect.poll(() => probes.length).toBe(1);
+    await expect.poll(() => configs.length).toBe(1);
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('button', { name: /Яндекс/ })).toHaveCount(0);
     await expect(page.getByText(/пока недоступен/)).toHaveCount(0);
@@ -332,7 +336,8 @@ test.describe('вход через Яндекс', () => {
     await page.getByRole('link', { name: 'Зарегистрироваться' }).click();
     await expect(page.getByRole('heading', { name: 'Регистрация' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Яндекс/ })).toHaveCount(0);
-    expect(probes).toHaveLength(1);
+    expect(configs).toHaveLength(1);
+    expect(probes).toHaveLength(0);
   });
 
   test('то же при прямом открытии страницы регистрации', async ({ page }) => {
@@ -350,6 +355,13 @@ test.describe('вход через Яндекс', () => {
   }) => {
     const authorize =
       'https://oauth.yandex.ru/authorize?response_type=code&client_id=test&state=s1';
+    await page.route('**/api/config', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: { yandexEnabled: true, spotifyImportEnabled: false } }),
+      }),
+    );
     await page.route('**/api/auth/yandex/url', (route) =>
       route.fulfill({
         status: 200,

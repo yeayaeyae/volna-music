@@ -34,7 +34,8 @@ async function seed(): Promise<void> {
   const queryInterface: QueryInterface = sequelize.getQueryInterface();
   const storage = getStorage();
   await runSeedSteps({
-    hasJamendoKey: Boolean(env.JAMENDO_CLIENT_ID),
+    // каталог Jamendo заморожен: автоимпорт только при JAMENDO_AUTOIMPORT=1
+    hasJamendoKey: Boolean(env.JAMENDO_CLIENT_ID) && env.JAMENDO_AUTOIMPORT,
     // популярное из Jamendo первым: каталог появляется за 1-2 минуты; ошибки только логируются
     jamendo: () =>
       importPopularIfNeeded({

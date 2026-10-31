@@ -3,6 +3,7 @@ import { Play } from 'lucide-react';
 import { Link } from '../TransitionLink';
 import { playAlbumById } from '../../catalog/playAlbum';
 import { Cover } from '../player/parts';
+import { thumbOf } from '../../lib/thumb';
 
 /** Карточка альбома: обложка и название ведут на страницу, кнопка на обложке запускает альбом. */
 export function AlbumCard({ album }: { album: AlbumDto }) {
@@ -16,7 +17,7 @@ export function AlbumCard({ album }: { album: AlbumDto }) {
           tabIndex={-1}
           aria-hidden="true"
         >
-          <Cover url={album.coverUrl ?? undefined} className="cover--card" />
+          <Cover url={thumbOf(album)} className="cover--card" />
         </Link>
         <button
           type="button"

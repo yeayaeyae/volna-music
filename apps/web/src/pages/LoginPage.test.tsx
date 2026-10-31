@@ -187,6 +187,26 @@ describe('Яндекс ID на странице входа', () => {
     expect(sessionStorage.getItem('volna:return-to')).toBe('/collection');
   });
 
+  it('config.yandexEnabled=false: адрес входа через Яндекс не запрашивается, кнопки нет', async () => {
+    const api = mockFetch({
+      'GET /api/config': () => ok({ yandexEnabled: false, spotifyImportEnabled: false }),
+    });
+    renderLogin();
+    await waitFor(() => expect(api.count('GET /api/config')).toBe(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.count('GET /api/auth/yandex/url')).toBe(0);
+    expect(screen.queryByRole('button', { name: /Яндекс/ })).not.toBeInTheDocument();
+  });
+
+  it('config.yandexEnabled=true: кнопка есть без предварительной проверки адреса', async () => {
+    const api = mockFetch({
+      'GET /api/config': () => ok({ yandexEnabled: true, spotifyImportEnabled: false }),
+    });
+    renderLogin();
+    expect(await screen.findByRole('button', { name: 'Войти с Яндекс ID' })).toBeInTheDocument();
+    expect(api.count('GET /api/auth/yandex/url')).toBe(0);
+  });
+
   it('503 YANDEX_NOT_CONFIGURED при открытии страницы: кнопки и разделителя «или» нет вовсе', async () => {
     const api = mockFetch({}); // по умолчанию Яндекс не настроен
     renderLogin();

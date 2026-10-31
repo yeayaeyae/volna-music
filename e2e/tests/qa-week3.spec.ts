@@ -6,6 +6,7 @@ import type { Page, Request } from '@playwright/test';
 import { makeMp3, makeWav } from '../support/audio';
 import {
   accountButton,
+  grantSessionHint,
   expect,
   loginViaUi,
   newAccount,
@@ -1008,7 +1009,7 @@ test.describe('360x740', () => {
     // остров плавает над нижней навигацией, они не накладываются
     expect(rects.mini!.bottom).toBeLessThanOrEqual(rects.nav!.top + 1);
     // последний трек списка доступен прокруткой и не закрыт плеером
-    await page.locator('.track-row').last().scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = await page.locator('.track-row').last().boundingBox();
     expect(last!.y + last!.height).toBeLessThanOrEqual(rects.mini!.top + 1);
   });
@@ -1336,6 +1337,7 @@ test.describe('две вкладки', () => {
     clientIp,
   }) => {
     const context = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': clientIp } });
+    await grantSessionHint(context);
     const a = await context.newPage();
     const b = await context.newPage();
     await installAudioSpy(a);

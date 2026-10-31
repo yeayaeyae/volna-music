@@ -198,7 +198,8 @@ test.describe('страницы сущностей', () => {
     const { album } = await findAlbum(page);
     await page.goto(`/artist/${album.artist.slug}`);
     await expect(page.getByRole('heading', { level: 1, name: album.artist.name })).toBeVisible();
-    await expect(page.getByText(/\d+ подписчик/)).toBeVisible();
+    // счётчик подписчиков показывается только от 10: у тестовых артистов его нет
+    await expect(page.getByText(/(^|\s)0 подписчиков/)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Популярные треки' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Альбомы' })).toBeVisible();
     await page.getByRole('main').locator('.track-row__album a').first().click();

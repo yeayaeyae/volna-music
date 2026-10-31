@@ -7,9 +7,12 @@ import { countLabel } from '../../lib/format';
 export function ArtistAvatar({
   artist,
   className = '',
+  eager = false,
 }: {
   artist: Pick<ArtistDto, 'name' | 'avatarUrl'>;
   className?: string;
+  /** Первая картинка экрана (шапка артиста): без ленивой загрузки. */
+  eager?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   return (
@@ -18,6 +21,10 @@ export function ArtistAvatar({
         <img
           src={artist.avatarUrl}
           alt=""
+          width={160}
+          height={160}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}
           onError={() => setFailed(true)}

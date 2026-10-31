@@ -12,6 +12,14 @@ export function coverUrl(key: string | null | undefined): string | null {
   return path ? `${COVERS_URL_PREFIX}/${path}` : null;
 }
 
+/** Превью обложки; нет превью - полная обложка; нет обложки - null. */
+export function coverThumbUrl(
+  thumbKey: string | null | undefined,
+  coverKey: string | null | undefined,
+): string | null {
+  return coverUrl(thumbKey) ?? coverUrl(coverKey);
+}
+
 /** Путь потока трека (маршрут реализован в routes/stream.ts). */
 export function streamUrl(trackId: number): string {
   return `/api/tracks/${trackId}/stream`;

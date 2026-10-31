@@ -1,5 +1,7 @@
 import type { SearchResultDto, SearchType } from '@volna/shared';
 import { transliterateCyrillic } from '../lib/translit.js';
+import { audiusLiveSearch, isAudiusLiveEnabled } from './audius-live.service.js';
+import { isLiveEnabled, liveSearch, type LiveOutcome } from './jamendo-live.service.js';
 import { loadAlbums, loadArtists, loadTracks } from './catalog-mapper.js';
 import {
   albumVisible,
@@ -46,7 +48,7 @@ function matcher(col: string, vec: string) {
   };
 }
 
-function replacementsOf(q: string, limit: number): Replacements {
+export function replacementsOf(q: string, limit: number): Replacements {
   const length = [...q].length;
   return {
     q,
@@ -57,7 +59,7 @@ function replacementsOf(q: string, limit: number): Replacements {
   };
 }
 
-function searchTrackIds(replacements: Replacements): Promise<number[]> {
+export function searchTrackIds(replacements: Replacements): Promise<number[]> {
   const m = matcher('t.title', 't.search_vector');
   return selectIds(
     `SELECT t.id FROM tracks t ${m.lateral}
@@ -107,5 +109,43 @@ export async function search({ q, types, limit }: SearchParams): Promise<SearchR
     ...(tracks && { tracks }),
     ...(albums && { albums }),
     ...(artists && { artists }),
+  };
+}
+
+/** Локальных треков меньше этого числа (и не больше limit) - запускается догрузка из Jamendo. */
+export const LIVE_TRACKS_THRESHOLD = 10;
+
+/**
+ * Поиск с живой догрузкой (Audius и, если включён JAMENDO_LIVE, Jamendo): мало локальных треков ->
+ * спрашиваем источники параллельно (у каждого свой таймаут 2,5 с), импортируем найденное и
+ * повторяем локальный поиск. Без включённых источников = обычный поиск.
+ */
+export async function searchWithLive(params: SearchParams): Promise<{
+  result: SearchResultDto;
+  jamendo?: LiveOutcome;
+  audius?: LiveOutcome;
+}> {
+  const first = await search(params);
+  const jOn = isLiveEnabled();
+  const aOn = isAudiusLiveEnabled();
+  if (!jOn && !aOn) return { result: first };
+  const idle: LiveOutcome = { queried: false, imported: 0 };
+  const needed = Math.min(LIVE_TRACKS_THRESHOLD, params.limit);
+  if (!params.types.includes('track') || (first.tracks?.length ?? 0) >= needed) {
+    return {
+      result: first,
+      ...(jOn && { jamendo: idle }),
+      ...(aOn && { audius: idle }),
+    };
+  }
+  const [jamendo, audius] = await Promise.all([
+    jOn ? liveSearch(params.q) : Promise.resolve(undefined),
+    aOn ? audiusLiveSearch(params.q) : Promise.resolve(undefined),
+  ]);
+  const imported = (jamendo?.imported ?? 0) + (audius?.imported ?? 0);
+  return {
+    result: imported > 0 ? await search(params) : first,
+    ...(jamendo && { jamendo }),
+    ...(audius && { audius }),
   };
 }

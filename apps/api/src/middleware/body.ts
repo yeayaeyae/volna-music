@@ -19,3 +19,11 @@ export const settingsBodyParser: RequestHandler = (req, res, next) => {
     next(err);
   });
 };
+
+/**
+ * Тело import/*: содержимое списка до 1 МБ (поле content, проверяется схемой), а в JSON оно
+ * раздувается экранированием, поэтому сырое тело разрешено до 2 МБ.
+ */
+export const IMPORT_BODY_LIMIT = '2mb';
+
+export const importBodyParser: RequestHandler = express.json({ limit: IMPORT_BODY_LIMIT });

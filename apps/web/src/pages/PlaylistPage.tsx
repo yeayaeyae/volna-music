@@ -108,7 +108,7 @@ export function PlaylistPage() {
   return (
     <article className="entity">
       <PageHero coverUrl={cover} className="hero--playlist">
-        <Cover url={cover} className="cover--hero" />
+        <Cover url={cover} className="cover--hero" size={600} eager />
         <div className="entity__info">
           <p className="entity__kind">
             Плейлист{' '}

@@ -32,8 +32,16 @@ export function Disc({
 }) {
   return (
     <span className={`disc ${className}`.trim()} aria-hidden="true">
-      {track?.coverUrl ? (
-        <img src={track.coverUrl} alt="" draggable={false} />
+      {track?.coverThumbUrl || track?.coverUrl ? (
+        <img
+          src={track.coverThumbUrl ?? track.coverUrl}
+          alt=""
+          width={72}
+          height={72}
+          referrerPolicy="no-referrer"
+          decoding="async"
+          draggable={false}
+        />
       ) : (
         <span>{track ? trackInitials(track.title) : '♪'}</span>
       )}
@@ -139,6 +147,8 @@ export function Island({
                   <LicenseLine
                     artist={track.artist}
                     license={track.remote?.license}
+                    source={track.remote?.source}
+                    sourceUrl={track.remote?.sourceUrl}
                     className="license-line--island"
                   />
                 )}

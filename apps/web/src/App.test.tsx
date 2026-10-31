@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -83,10 +83,27 @@ describe('App', () => {
       '/artist/volna',
     );
     expect(screen.queryByRole('heading', { name: 'Состояние сервиса' })).not.toBeInTheDocument();
-    // маленький индикатор в подвале ведёт на /status
+    // пока всё работает, индикатора «Сервис работает» нет
+    await waitFor(() => expect(screen.queryByText('Сервис работает')).not.toBeInTheDocument());
+    expect(screen.queryByRole('link', { name: /Сервис/ })).not.toBeInTheDocument();
+  });
+
+  it('при сбое сервисов показывается плашка со ссылкой на /status', async () => {
+    mockFetch({
+      'GET /api/home': () => ok(home),
+      'GET /api/health': () => ok({ ...health, status: 'degraded', storage: 'down' }),
+    });
+    renderAt('/');
     expect(
-      await screen.findByRole('link', { name: /Часть сервисов недоступна|Сервис работает/ }),
+      await screen.findByRole('link', { name: /Часть сервисов недоступна/ }),
     ).toHaveAttribute('href', '/status');
+  });
+
+  it('неизвестный адрес: «Такой страницы нет» и кнопка «На главную»', async () => {
+    mockFetch({ 'GET /api/health': () => ok(health) });
+    renderAt('/no-such-page');
+    expect(await screen.findByRole('heading', { name: 'Такой страницы нет' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'На главную' })).toHaveAttribute('href', '/');
   });
 
   it('главная: ошибка с кнопкой «Повторить»', async () => {

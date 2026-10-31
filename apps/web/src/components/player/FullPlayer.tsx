@@ -200,7 +200,14 @@ export function FullPlayer({
         <div className="kp__kinetic" aria-hidden={showLyrics || undefined} inert={showLyrics}>
           <KineticTitle title={title} />
           <p className="kp__artist">{artist}</p>
-          {track && <LicenseLine artist={track.artist} license={track.remote?.license} />}
+          {track && (
+            <LicenseLine
+              artist={track.artist}
+              license={track.remote?.license}
+              source={track.remote?.source}
+              sourceUrl={track.remote?.sourceUrl}
+            />
+          )}
           {track?.album && (
             <p className="kp__meta full-player__album">
               {track.remote?.albumId ? (
