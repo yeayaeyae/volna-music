@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { decodeHtmlEntities } from '../lib/html-entities.js';
 
 /**
  * Клиент Audius API v1 (https://docs.audius.org): ключ не нужен, обязателен app_name.
@@ -88,7 +89,7 @@ export function parseAudiusTrack(raw: unknown): AudiusTrack | null {
   const iso = /^(\d{4}-\d{2}-\d{2})/.exec(date)?.[1] ?? null;
   return {
     id: t.id,
-    title: t.title.trim(),
+    title: decodeHtmlEntities(t.title.trim()),
     durationSec: Math.max(0, Math.round(t.duration)),
     genre: t.genre ?? '',
     releaseDate: iso,
@@ -102,7 +103,7 @@ export function parseAudiusTrack(raw: unknown): AudiusTrack | null {
     artwork480: httpsOrNull(t.artwork?.['480x480']),
     artwork150: httpsOrNull(t.artwork?.['150x150']),
     artistId: t.user.id,
-    artistName: (t.user.name || t.user.handle).trim(),
+    artistName: decodeHtmlEntities((t.user.name || t.user.handle).trim()),
     artistHandle: t.user.handle,
     avatar480: httpsOrNull(
       t.user.profile_picture?.['480x480'] ?? t.user.profile_picture?.['150x150'],

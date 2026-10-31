@@ -24,55 +24,97 @@ export interface SearchParams {
   limit: number;
 }
 
+const STOP_WORDS = new Set([
+  'the', 'a', 'an', 'of', 'and', 'or', 'in', 'on', 'at', 'to', 'for', 'by', 'with', 'is', 'it',
+  'и', 'в', 'во', 'на', 'с', 'со', 'к', 'о', 'об', 'по', 'из', 'за', 'у', 'а', 'но', 'я', 'не',
+]);
+
+/** Значимые слова запроса (без стоп-слов EN/RU); если все слова стоп-слова - все слова. */
+export function significantWords(q: string): string[] {
+  const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const significant = words.filter((w) => !STOP_WORDS.has(w));
+  return significant.length > 0 ? significant : words;
+}
+
+interface Column {
+  col: string;
+  vec: string;
+}
+
 /**
- * Один поисковый предикат по текстовой колонке `col` с вектором `vec`:
- *  - fts: websearch_to_tsquery('russian', q) @@ vec (морфология: «песни» -> «песня»);
- *  - trigram: word_similarity(q | translit(q), col) >= порог (префиксы, опечатки, регистр);
- *  - score = max(1 + ts_rank, similarity) + бонус за точное совпадение (+2) / начало названия (+0.5).
- * Значения идут только через replacements (:q, :qAlt, :threshold), SQL-инъекции исключены.
+ * Поисковый предикат по одной или нескольким текстовым колонкам:
+ *  - fts: websearch_to_tsquery('russian', qs) @@ vec (морфология: «песни» -> «песня»);
+ *  - trigram: word_similarity(qs | translit(qs), col) >= порог (префиксы, опечатки, регистр);
+ *  - qs - запрос без стоп-слов («the weeknd» -> «weeknd»), поэтому «the», «of» ничего не матчат;
+ *  - score = max(1 + ts_rank, similarity) + бонус за точное совпадение с q или qs (+2) / начало (+0.5).
+ * Значения идут только через replacements, SQL-инъекции исключены.
  */
-function matcher(col: string, vec: string) {
+function matcher(cols: Column[], extraLateral = '') {
+  const sims = cols.flatMap((c) => [
+    `word_similarity(:qs, COALESCE(${c.col}, ''))`,
+    `word_similarity(:qsAlt, COALESCE(${c.col}, ''))`,
+  ]);
+  const fts = cols.map((c) => `${c.vec} @@ m.tsq`).join(' OR ');
+  const rank = cols
+    .map((c) => `CASE WHEN ${c.vec} @@ m.tsq THEN 1 + ts_rank(${c.vec}, m.tsq) ELSE 0 END`)
+    .join(', ');
+  const exact = cols
+    .map((c) => `lower(COALESCE(${c.col}, '')) IN (lower(:q), lower(:qs), :qAlt)`)
+    .join(' OR ');
+  const starts = cols
+    .map(
+      (c) =>
+        `starts_with(lower(COALESCE(${c.col}, '')), lower(:qs)) OR starts_with(lower(COALESCE(${c.col}, '')), :qAlt)`,
+    )
+    .join(' OR ');
   return {
-    lateral: `CROSS JOIN LATERAL (
-      SELECT websearch_to_tsquery('russian', :q) AS tsq,
-             GREATEST(word_similarity(:q, ${col}), word_similarity(:qAlt, ${col})) AS sim
+    lateral: `${extraLateral} CROSS JOIN LATERAL (
+      SELECT websearch_to_tsquery('russian', :qs) AS tsq, GREATEST(${sims.join(', ')}) AS sim
     ) m`,
-    where: `(${vec} @@ m.tsq OR m.sim >= :threshold)`,
-    score: `(GREATEST(
-        CASE WHEN ${vec} @@ m.tsq THEN 1 + ts_rank(${vec}, m.tsq) ELSE 0 END,
-        CASE WHEN m.sim >= :threshold THEN m.sim ELSE 0 END
-      ) + CASE
-        WHEN lower(${col}) = lower(:q) OR lower(${col}) = :qAlt THEN 2
-        WHEN starts_with(lower(${col}), lower(:q)) OR starts_with(lower(${col}), :qAlt) THEN 0.5
-        ELSE 0
-      END)`,
+    where: `((${fts}) OR m.sim >= :threshold)`,
+    score: `(GREATEST(${rank}, CASE WHEN m.sim >= :threshold THEN m.sim ELSE 0 END)
+      + CASE WHEN ${exact} THEN 2 WHEN ${starts} THEN 0.5 ELSE 0 END)`,
   };
 }
 
 export function replacementsOf(q: string, limit: number): Replacements {
-  const length = [...q].length;
+  const qs = significantWords(q).join(' ') || q;
+  const length = [...qs].length;
   return {
     q,
+    qs,
     // транслитерация кириллицы в латиницу; без кириллицы - тот же запрос в нижнем регистре
     qAlt: transliterateCyrillic(q) ?? q.toLowerCase(),
+    qsAlt: transliterateCyrillic(qs) ?? qs.toLowerCase(),
     threshold: length < SHORT_QUERY_LENGTH ? SHORT_QUERY_THRESHOLD : TRIGRAM_THRESHOLD,
     limit,
   };
 }
 
+/** Треки ищутся по названию и по имени главного артиста; при равной релевантности Deezer выше. */
 export function searchTrackIds(replacements: Replacements): Promise<number[]> {
-  const m = matcher('t.title', 't.search_vector');
+  const m = matcher(
+    [
+      { col: 't.title', vec: 't.search_vector' },
+      { col: 'tar.name', vec: "to_tsvector('russian', COALESCE(tar.name, ''))" },
+    ],
+    `LEFT JOIN LATERAL (
+        SELECT string_agg(a.name, ' ') AS name FROM track_artists ta
+          JOIN artists a ON a.id = ta.artist_id AND a.deleted_at IS NULL
+         WHERE ta.track_id = t.id AND ta.role = 'main'
+      ) tar ON true`,
+  );
   return selectIds(
     `SELECT t.id FROM tracks t ${m.lateral}
       WHERE ${trackVisible('t')} AND ${m.where}
-      ORDER BY ${m.score} DESC, t.play_count DESC, t.id DESC
+      ORDER BY ${m.score} DESC, (t.source = 'deezer') DESC, t.play_count DESC, t.id DESC
       LIMIT :limit`,
     replacements,
   );
 }
 
 function searchAlbumIds(replacements: Replacements): Promise<number[]> {
-  const m = matcher('al.title', "to_tsvector('russian', al.title)");
+  const m = matcher([{ col: 'al.title', vec: "to_tsvector('russian', al.title)" }]);
   return selectIds(
     `SELECT al.id FROM albums al JOIN artists ar ON ar.id = al.artist_id ${m.lateral}
       WHERE ${albumVisible('al', 'ar')} AND ${m.where}
@@ -83,7 +125,7 @@ function searchAlbumIds(replacements: Replacements): Promise<number[]> {
 }
 
 function searchArtistIds(replacements: Replacements): Promise<number[]> {
-  const m = matcher('ar.name', "to_tsvector('russian', ar.name)");
+  const m = matcher([{ col: 'ar.name', vec: "to_tsvector('russian', ar.name)" }]);
   return selectIds(
     `SELECT ar.id FROM artists ar ${m.lateral}
       WHERE ${artistVisible('ar')} AND ${m.where}
@@ -116,8 +158,18 @@ export async function search({ q, types, limit }: SearchParams): Promise<SearchR
 /** Локальных треков меньше этого числа (и не больше limit) - запускается догрузка из Jamendo. */
 export const LIVE_TRACKS_THRESHOLD = 10;
 
+/** Есть ли среди локальных треков такой, где все значимые слова запроса есть в названии или артисте. */
+export function hasFullMatch(result: SearchResultDto, q: string): boolean {
+  const words = significantWords(q);
+  const alt = significantWords(transliterateCyrillic(q) ?? q);
+  return (result.tracks ?? []).some((t) => {
+    const text = `${t.title} ${t.artists.map((a) => a.name).join(' ')}`.toLowerCase();
+    return words.every((w) => text.includes(w)) || alt.every((w) => text.includes(w));
+  });
+}
+
 /**
- * Поиск с живой догрузкой (Audius и, если включён JAMENDO_LIVE, Jamendo): мало локальных треков ->
+ * Поиск с живой догрузкой (Audius и, если включён JAMENDO_LIVE, Jamendo): мало локальных треков или нет полного совпадения значимых слов ->
  * спрашиваем источники параллельно (у каждого свой таймаут 2,5 с), импортируем найденное и
  * повторяем локальный поиск. Без включённых источников = обычный поиск.
  */
@@ -134,7 +186,7 @@ export async function searchWithLive(params: SearchParams): Promise<{
   if (!jOn && !aOn && !dOn) return { result: first };
   const idle: LiveOutcome = { queried: false, imported: 0 };
   const needed = Math.min(LIVE_TRACKS_THRESHOLD, params.limit);
-  if (!params.types.includes('track') || (first.tracks?.length ?? 0) >= needed) {
+  if (!params.types.includes('track') || (first.tracks?.length ?? 0) >= needed && hasFullMatch(first, params.q)) {
     return {
       result: first,
       ...(jOn && { jamendo: idle }),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { decodeHtmlEntities } from '../lib/html-entities.js';
 
 /**
  * Клиент открытого API Deezer (https://developers.deezer.com/api), ключ не нужен. Доступны только
@@ -72,13 +73,13 @@ export function parseDeezerTrack(raw: unknown): DeezerTrack | null {
   const cover = httpsOrNull(t.album?.cover_xl) ?? httpsOrNull(t.album?.cover_medium);
   return {
     id: t.id,
-    title: t.title.trim(),
+    title: decodeHtmlEntities(t.title.trim()),
     durationSec: Math.max(0, Math.round(t.duration)),
     link: httpsOrNull(t.link),
     releaseDate: iso,
     hasPreview: t.readable && t.preview.length > 0,
     artistId: t.artist.id,
-    artistName: t.artist.name.trim(),
+    artistName: decodeHtmlEntities(t.artist.name.trim()),
     avatar: httpsOrNull(t.artist.picture_xl) ?? httpsOrNull(t.artist.picture_medium),
     cover,
     coverThumb: httpsOrNull(t.album?.cover_medium) ?? cover,

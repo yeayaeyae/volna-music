@@ -320,7 +320,8 @@ describe('US-11: видимость в поиске', () => {
 
     const res = await search('призрак');
 
-    expect(titles(res.body.data.tracks)).toEqual([]);
+    // трек живого артиста «Призрачный» находится по имени артиста; треки удалённого - нет
+    expect(titles(res.body.data.tracks)).toEqual(['Другой']);
     expect(titles(res.body.data.albums)).toEqual([]);
     expect(names(res.body.data.artists)).toEqual(['Призрачный']);
   });

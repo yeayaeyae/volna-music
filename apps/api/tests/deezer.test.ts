@@ -240,3 +240,37 @@ describe('перенос музыки: Deezer после Audius', () => {
     expect(res.body.meta.external.requests).toBe(2);
   });
 });
+
+describe('поиск: стоп-слова и внешний поиск по качеству', () => {
+  it('«the weeknd»: мусор по стоп-словам не мешает, сначала треки The Weeknd', async () => {
+    const junk = Array.from({ length: 12 }, (_, i) =>
+      rawTrack(String(900 + i), `Ghost Town's of the West ${i}`, {
+        artist: { id: 500 + i, name: `Cowboy ${i}` },
+      }),
+    );
+    await importDeezerRecords(junk, { sequelize });
+    const weeknd = [
+      rawTrack('701', 'Blinding Lights', { artist: { id: 9, name: 'The Weeknd' } }),
+      rawTrack('702', 'Starboy', { artist: { id: 9, name: 'The Weeknd' } }),
+    ];
+    const f = vi.fn(async () => list(weeknd));
+    configureDeezerLive({ client: newClient(f as unknown as typeof fetch, { maxRetries: 0 }), sequelize });
+    const res = await request(app).get('/api/search?q=the%20weeknd&type=track');
+    expect(f).toHaveBeenCalledTimes(1);
+    const tracks = res.body.data.tracks as Array<{ title: string; artists: Array<{ name: string }> }>;
+    expect(tracks.slice(0, 2).every((t) => t.artists[0]!.name === 'The Weeknd')).toBe(true);
+    expect(tracks.some((t) => t.title.startsWith('Ghost Town'))).toBe(false);
+  });
+});
+
+describe('HTML-сущности в названиях', () => {
+  it('импорт декодирует &amp; &quot; &#39;', async () => {
+    const [saved] = await importDeezerRecords(
+      [rawTrack('55', 'Rock &quot;n&quot; Roll &#39;99', { artist: { id: 3, name: 'John Dada &amp; the Weathermen' } })],
+      { sequelize },
+    );
+    const res = await request(app).get(`/api/tracks/${saved!.trackId}`);
+    expect(res.body.data.title).toBe('Rock "n" Roll \'99');
+    expect(res.body.data.artists[0].name).toBe('John Dada & the Weathermen');
+  });
+});

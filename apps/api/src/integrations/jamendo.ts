@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { decodeHtmlEntities } from '../lib/html-entities.js';
 
 /**
  * Клиент Jamendo API v3.0 (https://developer.jamendo.com/v3.0).
@@ -57,15 +58,17 @@ const text = z
   .transform((value) => String(value).trim())
   .catch('');
 
+const nameText = text.transform(decodeHtmlEntities);
+
 const rawTrackSchema = z.object({
   id: text,
-  name: text,
+  name: nameText,
   duration: z.coerce.number().catch(0),
   artist_id: text,
-  artist_name: text,
+  artist_name: nameText,
   artist_idstr: text,
   album_id: text,
-  album_name: text,
+  album_name: nameText,
   album_image: text,
   image: text,
   license_ccurl: text,
