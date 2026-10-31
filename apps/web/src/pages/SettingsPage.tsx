@@ -6,6 +6,7 @@ import { ACCENT_PRESETS, GRADIENT_PRESETS } from '../settings/presets';
 import { useSettingsStore } from '../settings/settingsStore';
 import { useSyncStore } from '../settings/sync';
 import type { Density, FontSize, ThemeMode } from '../settings/types';
+import { GeoPrivacySection } from '../geo/GeoPrivacySection';
 import { usePageTitle } from '../lib/usePageTitle';
 
 interface Option<T extends string> {
@@ -295,6 +296,8 @@ export function SettingsPage() {
           <RotateCcw size={18} aria-hidden="true" /> Сбросить
         </button>
       </div>
+
+      {isAuthed && <GeoPrivacySection />}
 
       {confirmReset && (
         <ConfirmDialog

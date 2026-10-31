@@ -22,7 +22,7 @@
 | Moderation | `GET /admin/moderation` · `POST /admin/tracks/:id/approve` · `POST /admin/tracks/:id/reject` · `GET /admin/reports`                                                                      | Модерация                            |
 | Admin      | `POST /admin/import/jamendo` · `GET /admin/users` · `PATCH /admin/users/:id` · `GET /admin/stats`                                                                                        | Администрирование                    |
 | Galaxy | `GET /me/galaxy` | Галактика коллекции |
-| Geo-memory (черновик) | `GET/PUT /me/geo-memory/settings` · `GET /me/geo-memory` · `GET /me/geo-memory/places/:geohash/tracks` · `POST /me/geo-memory/nearby` · `GET /me/geo-memory/export` · `DELETE /me/geo-memory` · `geo?` в `POST /tracks/:id/listen` | Гео-память |
+| Geo-memory | `GET/PUT /me/geo-memory/settings` · `GET /me/geo-memory` · `GET /me/geo-memory/place?geohash=` · `GET /me/geo-memory/nearby?lat=&lng=` · `GET /me/geo-memory/export` · `DELETE /me/geo-memory` · `geo?` в `POST /tracks/:id/listen` | Гео-память |
 | Caches (черновик) | `POST /caches` · `GET /caches?bbox=` · `GET /caches/mine` · `GET /caches/by-code/:code` · `POST /caches/:id/open` · `GET /caches/:id/finds` · `DELETE /caches/:id` · `POST /caches/:id/report` · `POST /admin/caches/:id/hide\|restore` | Музыкальные тайники |
 | Health     | `GET /health`                                                                                                                                                                            | Доступность API, БД и MinIO          |
 
@@ -928,7 +928,7 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
 
 # Саундтрек: галактика, гео-память, тайники
 
-> **Черновик (неделя 6–7).** Контракт ещё не реализован и может меняться; перед кодом согласовать с владельцем. Концепция и правила: [FEATURE_SOUNDTRACK.md](FEATURE_SOUNDTRACK.md); таблицы: [DATA_MODEL.md](DATA_MODEL.md), раздел «Саундтрек». Типы и zod-схемы — `packages/shared/src/galaxy.ts`, `geo.ts`, `caches.ts`.
+> **Гео-память реализована (финальный контракт ниже); тайники — ещё черновик.** Концепция и правила: [FEATURE_SOUNDTRACK.md](FEATURE_SOUNDTRACK.md); таблицы: [DATA_MODEL.md](DATA_MODEL.md), раздел «Саундтрек». Типы и zod-схемы — `packages/shared/src/galaxy.ts`, `geo.ts`, `caches.ts`.
 
 ## Общие правила раздела
 
@@ -937,6 +937,7 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
 - Координаты: `lat` — число −90…90, `lng` — −180…180, `accuracy` — метры, число 0…10000. **Тела запросов с координатами не пишутся в логи; координаты не передаются в query** (кроме `bbox` публичной области карты, это не положение пользователя).
 - `bbox` = `minLng,minLat,maxLng,maxLat` (4 числа через запятую, десятичные). Неверный порядок, пересечение 180° или NaN — 400 `VALIDATION_ERROR` (поле `bbox`).
 - Геолокация по IP на сервере не используется ни для какой функции.
+- Логи: `lat`/`lng` в query и теле запроса не пишутся (pino: query вырезан, в URL значения `lat`/`lng` заменяются на `[redacted]`, тело не логируется).
 - **Жёсткое правило (G-1…G-7 из FEATURE_SOUNDTRACK §0):** клиент не вызывает геолокацию и не шлёт координаты, пока гео-память выключена; для тайников — только по явному действию, разово. Сервер дополнительно защищается: при `enabled = false` координаты в `listen` игнорируются, `nearby` отвечает 409 `GEO_DISABLED`.
 - Лимиты частоты (скользящее окно в памяти процесса, ключ — пользователь, для публичных — IP): см. таблицу в конце раздела.
 
@@ -994,7 +995,7 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
   "precision": "precise",
   "consentVersion": null,
   "consentAt": null,
-  "homeZones": [{ "id": 1, "lat": 55.7951, "lng": 49.1064, "radiusM": 300 }],
+  "homeZones": [{ "lat": 55.7951, "lng": 49.1064, "radiusM": 300 }],
   "currentConsentVersion": "2026-11-01"
 }
 ```
@@ -1020,9 +1021,9 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
 | `consentVersion` | обязателен при `enabled = true`: строка, равная `currentConsentVersion`; при `false` игнорируется |
 | `homeZones` | 0…5; `radiusM` — целое 200…1000 |
 
-Поведение: `enabled: false → true` фиксирует `consent_at = now()` и версию. `enabled: true → false` не стирает записи (для стирания — `DELETE`). Новые домашние зоны по умолчанию не удаляют старые записи; с параметром `?purgeInZones=true` записи внутри всех переданных зон удаляются в той же транзакции, а в ответе `meta.purged` — сколько удалено (клиент перед этим показывает число записей по `GET /me/geo-memory?bbox=…` и просит подтверждение).
+Поведение: `enabled: false → true` фиксирует `consent_at = now()` и версию. `enabled: true → false` не стирает записи (для стирания — `DELETE`). Центры домашних зон огрубляются до центра ячейки geohash 7; старые записи внутри новых зон не удаляются (удаление по зонам — не реализовано). Данные пользователя до первого `PUT` не создаются.
 
-Ответ `200`: `{ data: GeoSettingsDto }`. Ошибки: 400 `VALIDATION_ERROR`; 409 `GEO_CONSENT_OUTDATED` (версия не равна текущей); 401; 403.
+Ответ `200`: `{ data: GeoSettingsDto }`. Ошибки: 400 `VALIDATION_ERROR`; 409 `GEO_CONSENT_OUTDATED` (версия не равна текущей); 401.
 
 ### Расширение POST /api/tracks/:id/listen
 
@@ -1033,20 +1034,20 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
 ```
 
 - Клиент включает `geo` **только если** гео-память включена, разрешение выдано и положение получено разовым запросом за ≤ 3 с (иначе поле опускается).
-- Сервер записывает место только если выполнены **все** условия: `settings.enabled = true`; прослушивание `counted = true`; точка вне домашних зон; `accuracy ≤ 2000`. Иначе поле молча игнорируется (это не ошибка).
+- Сервер записывает место только если выполнены **все** условия: `settings.enabled = true`; прослушивание `counted = true`; точка вне домашних зон; `accuracy ≤ 2000`. Иначе поле молча игнорируется (это не ошибка). При `enabled = false` `geo` не обрабатывается и не логируется; `geoSkipped = "disabled"`.
 - Запись: центр ячейки geohash длины 7 (`precise`) или 6 (`approx`); исходные `lat/lng/accuracy` не сохраняются и не логируются.
 - Схема `geo`: `lat`, `lng` обязательны, `accuracy` необязательно; неверные числа — 400 `VALIDATION_ERROR` (`geo.lat`…). Лишние поля запрещены.
-- В `source` добавляется значение `place` (запуск «саундтрека места» и открытие тайника); в БД расширяется CHECK `listens.source`.
+- Значение `source = place` (саундтрек места) пока не добавлено — планируется отдельно.
 - Ответ дополняется: `{ "recorded": true, "counted": true, "geoRecorded": true, "geoSkipped": "disabled" | "not_counted" | "home_zone" | "low_accuracy" }` — `geoRecorded` и `geoSkipped` присутствуют только если в запросе было `geo`; без `geo` ответ прежний.
 
 ### GET /api/me/geo-memory
 
-Кластеры мест в прямоугольнике. Параметры:
+Кластеры мест в прямоугольнике (записи только текущего пользователя). Параметры:
 
 | Параметр | Значение |
 | --- | --- |
 | `bbox` | обязательно; ширина ≤ 180° |
-| `zoom` | целое 1…19; определяет длину geohash-префикса: ≤ 9 → 4; 10–12 → 5; 13–14 → 6; ≥ 15 → 7 (но не длиннее точности записи) |
+| `zoom` | целое 1…19 (по умолчанию 10); длина geohash-префикса: ≤ 9 → 4; 10–12 → 5; 13–14 → 6; ≥ 15 → 7 |
 | `from`, `to` | ISO-даты (включительно/исключительно), необязательно |
 
 Ответ `200`:
@@ -1056,7 +1057,7 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
   "data": {
     "places": [
       { "geohash": "ucfv0", "lat": 55.79, "lng": 49.12, "listenCount": 34, "trackCount": 12, "lastListenedAt": "2026-09-01T12:00:00.000Z",
-        "topTracks": [{ "id": 7, "title": "Летать", "artistName": "Волна" }] }
+        "topTracks": [{ "id": 7, "title": "Летать", "artistName": "Волна", "count": 5 }] }
     ]
   },
   "meta": { "zoom": 12, "prefixLength": 5, "truncated": false }
@@ -1065,27 +1066,27 @@ CSP режима SERVE_WEB: `media-src` и `img-src` содержат `https:`, 
 
 До 300 мест (по убыванию `listenCount`, `meta.truncated`). Если `enabled = false`, функция недоступна для **записи**, но уже сохранённые данные пользователя остаются читаемыми (US-41/44); чужие данные недоступны никак.
 
-### GET /api/me/geo-memory/places/:geohash/tracks
+### GET /api/me/geo-memory/place
 
-`:geohash` — 1…7 символов `[0-9b-hjkmnp-z]`. Параметры: `from`, `to`, `page`, `limit` (1…50). Ответ `200`: `{ data: [{ "track": TrackDto, "listenCount": 9, "lastListenedAt": "…" }], meta: { page, limit, total } }` — по `listenCount` убыв. Невидимые треки скрыты. Для запуска «саундтрека места» клиент берёт первую страницу (до 50) и ставит в очередь, `source = place`.
+`geohash` (query, обязательный) — 1…7 символов `[0-9b-hjkmnp-z]`. Параметры: `from`, `to`, `page`, `limit` (1…50). Ответ `200`: `{ data: [{ "track": TrackDto, "listenCount": 9, "lastListenedAt": "…" }], meta: { page, limit, total } }` — по `listenCount` убыв. Невидимые треки скрыты. Для запуска «саундтрека места» клиент берёт первую страницу (до 50) и ставит в очередь, `source = place`.
 
-### POST /api/me/geo-memory/nearby
+### GET /api/me/geo-memory/nearby
 
-Подсказка «Ты здесь уже был». POST — чтобы координаты не попадали в URL. Тело: `{ "lat": 55.79, "lng": 49.1 }`.
+Подсказка «Ты здесь уже был». Query: `lat`, `lng` (разовое положение; значения в логи не попадают, ответ `no-store`).
 
-- `enabled = false` → 409 `GEO_DISABLED` (координаты не обрабатываются).
+- `enabled = false` (в том числе пользователь без настроек) → 409 `GEO_DISABLED` (координаты не обрабатываются).
 - Ищутся записи в той же ячейке и её соседях (geohash длины 6 для `approx`, 7 для `precise`); место должно иметь ≥ 3 прослушиваний; координата в домашней зоне → `data: null`.
 - Выбирается месяц с наибольшим числом прослушиваний, отличный от текущего.
 
-Ответ `200`: `{ "data": { "place": { "geohash": "ucfv0q8", "lat": …, "lng": … }, "memory": { "month": "2026-05", "listenCount": 9, "tracks": [TrackDto, TrackDto, TrackDto] } } }` или `{ "data": null }`. Частота показа (не чаще раза в 6 часов) — на клиенте.
+Ответ `200`: `{ "data": { "place": { "geohash": "ucfv0q8", "lat": …, "lng": … }, "memory": { "month": "2026-05", "listenCount": 9, "tracks": [TrackDto, TrackDto, TrackDto] } } }` или `{ "data": null }`. Не чаще одного непустого ответа раз в 6 часов на пользователя (`GEO_NEARBY_COOLDOWN_HOURS`, память процесса); в остальное время — `{ "data": null }`.
 
 ### GET /api/me/geo-memory/export
 
-`200`, `Content-Type: application/json`, `Content-Disposition: attachment; filename="volna-geo-memory.json"`. Тело: `{ exportedAt, settings, homeZones, records: [{ listenedAt, trackId, geohash, lat, lng, precision }] }`. Лимит: 1 запрос в минуту.
+`200`, `Content-Type: application/json`, `Content-Disposition: attachment; filename="volna-geo-memory.json"`. Тело: `{ exportedAt, settings, homeZones, records: [{ listenedAt, trackId, geohash, lat, lng, precision }] }`. Лимит: 1 запрос в минуту (в тестовом окружении отключён).
 
 ### DELETE /api/me/geo-memory
 
-Физически удаляет все записи `listen_geo` пользователя. Необязательный параметр `?disable=true`: дополнительно `enabled = false`, удаляются домашние зоны, сбрасываются `consent_version`/`consent_at` («Выключить и стереть всё» — одним запросом). Ответ `204`; идемпотентен. Не влияет на `listens` и `play_count`.
+«Выключить и стереть всё» одним запросом: физически удаляет все записи `geo_memory` пользователя, ставит `enabled = false`, удаляет домашние зоны и сбрасывает согласие. Ответ `204`; идемпотентен. Автоочистки нет: записи хранятся, пока пользователь сам не удалит. Не влияет на `listens` и `play_count`.
 
 ### Ошибки гео-памяти
 

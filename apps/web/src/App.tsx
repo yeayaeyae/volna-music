@@ -8,6 +8,7 @@ import { GalaxyPage } from './pages/GalaxyPage';
 import { GenrePage } from './pages/GenrePage';
 import { HomePage } from './pages/HomePage';
 import { ImportPage } from './pages/ImportPage';
+import { MemoriesPage } from './pages/MemoriesPage';
 import { LocalPage } from './pages/LocalPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -31,6 +32,7 @@ export function App() {
         <Route path="status" element={<StatusPage />} />
         <Route path="collection" element={<CollectionPage />} />
         <Route path="galaxy" element={<GalaxyPage />} />
+        <Route path="memories" element={<MemoriesPage />} />
         <Route path="local" element={<LocalPage />} />
         <Route path="import" element={<ImportPage />} />
         <Route path="settings" element={<SettingsPage />} />

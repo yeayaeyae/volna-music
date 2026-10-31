@@ -1,5 +1,6 @@
 import type { ListenSourceDto } from '@volna/shared';
 import { apiRequest } from '../api/client';
+import { getListenGeo } from '../geo/record';
 import type { PlayContext } from '../player/types';
 
 /**
@@ -18,11 +19,14 @@ export async function postListen(
   context: PlayContext,
 ): Promise<void> {
   try {
+    // пока гео-память выключена, это мгновенный undefined без обращения к геолокации
+    const geo = await getListenGeo();
     await apiRequest(`/tracks/${trackId}/listen`, {
       method: 'POST',
       json: {
         secondsPlayed: Math.max(0, Math.floor(secondsPlayed)),
         source: toListenSource(context),
+        ...(geo ? { geo } : {}),
       },
     });
   } catch {

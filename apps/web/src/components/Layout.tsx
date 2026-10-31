@@ -6,6 +6,7 @@ import { useNavigationSettled } from '../lib/viewTransition';
 import { useMediaSession } from '../player/useMediaSession';
 import { selectCurrentTrack, usePlayerStore } from '../player/playerStore';
 import { usePlayerHotkeys } from '../player/usePlayerHotkeys';
+import { GeoBootstrap } from '../geo/GeoBootstrap';
 import { ToastHost } from '../toast/ToastHost';
 import { AccountMenu } from './AccountMenu';
 import { Footer } from './Footer';
@@ -94,6 +95,7 @@ export function Layout() {
         </main>
         <ServiceStatus />
       </div>
+      <GeoBootstrap />
       <ToastHost />
       <LoginPromptDialog />
       <MiniPlayer />

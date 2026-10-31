@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { geoPointSchema } from './geo.js';
 
 // Контракт стриминга и прослушиваний (docs/API.md, раздел Media).
 
@@ -32,6 +33,8 @@ export const listenBodySchema = z.object({
   source: z.enum(LISTEN_SOURCES, {
     error: `Поле «source» должно быть одним из: ${LISTEN_SOURCES.join(', ')}`,
   }),
+  /** Только при включённой гео-памяти; сервер огрубляет и не хранит исходные координаты. */
+  geo: geoPointSchema.optional(),
 });
 export type ListenBody = z.infer<typeof listenBodySchema>;
 
@@ -49,4 +52,7 @@ export interface ListenResponse {
   recorded: boolean;
   /** play_count увеличен */
   counted: boolean;
+  /** только если в запросе было `geo` */
+  geoRecorded?: boolean;
+  geoSkipped?: 'disabled' | 'not_counted' | 'home_zone' | 'low_accuracy';
 }

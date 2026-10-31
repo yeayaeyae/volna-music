@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { LazyGalaxyPanel } from './GalaxyPage';
+import { LazyMemoriesPanel } from './MemoriesPage';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Link } from '../components/TransitionLink';
 import { RequireAuth } from '../auth/RequireAuth';
@@ -34,6 +35,7 @@ import { thumbOf } from '../lib/thumb';
 
 const TABS = [
   { id: 'galaxy', label: 'Галактика' },
+  { id: 'memories', label: 'Гео-память' },
   { id: 'tracks', label: 'Треки' },
   { id: 'playlists', label: 'Плейлисты' },
   { id: 'history', label: 'История' },
@@ -144,6 +146,11 @@ function CollectionContent() {
         {tab === 'galaxy' && (
           <Suspense fallback={<p role="status">Загружаем…</p>}>
             <LazyGalaxyPanel />
+          </Suspense>
+        )}
+        {tab === 'memories' && (
+          <Suspense fallback={<p role="status">Загружаем…</p>}>
+            <LazyMemoriesPanel />
           </Suspense>
         )}
         {tab === 'tracks' && <LikedTracksTab />}

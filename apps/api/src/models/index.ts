@@ -3,6 +3,7 @@ import { Album } from './album.js';
 import { Artist } from './artist.js';
 import { Comment } from './comment.js';
 import { Follow } from './follow.js';
+import { GeoHomeZone, ListenGeo, UserGeoSettings } from './geo.js';
 import { Genre } from './genre.js';
 import { Like } from './like.js';
 import { Listen } from './listen.js';
@@ -123,6 +124,9 @@ export {
   Genre,
   Like,
   Listen,
+  GeoHomeZone,
+  ListenGeo,
+  UserGeoSettings,
   Playlist,
   PlaylistTrack,
   RefreshToken,

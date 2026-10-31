@@ -1,5 +1,5 @@
 /** Параметры query, значения которых нельзя писать в логи (токены доступа, подписи presigned URL). */
-const SENSITIVE_NAME = /^(?:token|access_token|client_id|x-amz-[a-z-]+|signature)$/i;
+const SENSITIVE_NAME = /^(?:token|access_token|client_id|x-amz-[a-z-]+|signature|lat|lng)$/i;
 
 /**
  * Имя параметра как его увидит сервер: `+` -> пробел, процент-последовательности декодируются

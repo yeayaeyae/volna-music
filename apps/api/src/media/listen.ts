@@ -3,9 +3,11 @@ import {
   LISTEN_COUNT_THRESHOLD_SEC,
   LISTEN_DEDUP_WINDOW_SEC,
   type ListenResponse,
+  type GeoPoint,
   type ListenSourceDto,
 } from '@volna/shared';
 import { sequelize, Track } from '../models/index.js';
+import { recordGeoForListen } from '../services/geo.service.js';
 
 /** Допуск клиентских часов: заявленное время больше `durationSec + 5` - неправдоподобно (накрутка). */
 export const LISTEN_DURATION_TOLERANCE_SEC = 5;
@@ -15,6 +17,8 @@ export interface RecordListenInput {
   trackId: number;
   secondsPlayed: number;
   source: ListenSourceDto;
+  /** игнорируется, если гео-память выключена; исходные координаты не сохраняются */
+  geo?: GeoPoint | undefined;
   /** длительность трека; null/0 - неизвестна, тогда действует только порог 30 с */
   durationSec?: number | null;
 }
@@ -55,7 +59,7 @@ export function assessListen(secondsPlayed: number, durationSec?: number | null)
  * Сам инкремент - один `UPDATE tracks SET play_count = play_count + 1` без read-modify-write.
  */
 export async function recordListen(input: RecordListenInput): Promise<ListenResponse> {
-  const { userId, trackId, source } = input;
+  const { userId, trackId, source, geo } = input;
   const { secondsPlayed, counted } = assessListen(input.secondsPlayed, input.durationSec);
   return sequelize.transaction(async (transaction) => {
     await sequelize.query('SELECT pg_advisory_xact_lock(:userId, :trackId)', {
@@ -75,17 +79,25 @@ export async function recordListen(input: RecordListenInput): Promise<ListenResp
         transaction,
       },
     );
-    if (recent.length > 0) return { recorded: false, counted: false };
+    if (recent.length > 0) {
+      const skipped = geo
+        ? await recordGeoForListen(transaction, { userId, trackId, listenId: null, counted: false, geo })
+        : {};
+      return { recorded: false, counted: false, ...skipped };
+    }
 
-    await sequelize.query(
+    const inserted = await sequelize.query<{ id: number }>(
       `INSERT INTO listens (user_id, track_id, listened_at, seconds_played, source)
-       VALUES (:userId, :trackId, clock_timestamp(), :secondsPlayed, :source)`,
-      { replacements: { userId, trackId, secondsPlayed, source }, transaction },
+       VALUES (:userId, :trackId, clock_timestamp(), :secondsPlayed, :source) RETURNING id`,
+      { replacements: { userId, trackId, secondsPlayed, source }, type: QueryTypes.SELECT, transaction },
     );
 
     if (counted) {
       await Track.increment('playCount', { by: 1, where: { id: trackId }, transaction });
     }
-    return { recorded: true, counted };
+    const geoResult = geo
+      ? await recordGeoForListen(transaction, { userId, trackId, listenId: inserted[0]?.id ?? null, counted, geo })
+      : {};
+    return { recorded: true, counted, ...geoResult };
   });
 }

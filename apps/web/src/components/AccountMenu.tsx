@@ -1,5 +1,5 @@
 import type { PublicUser } from '@volna/shared';
-import { LogIn, LogOut, Palette } from 'lucide-react';
+import { LogIn, LogOut, MapPin, Palette } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { logout } from '../auth/session';
@@ -115,6 +115,9 @@ export function AccountMenu() {
           </div>
           <Link to="/settings" className="account__item" onClick={() => setOpen(false)}>
             <Palette size={18} aria-hidden="true" /> Оформление
+          </Link>
+          <Link to="/memories" className="account__item" onClick={() => setOpen(false)}>
+            <MapPin size={18} aria-hidden="true" /> Гео-память
           </Link>
           <button
             type="button"
